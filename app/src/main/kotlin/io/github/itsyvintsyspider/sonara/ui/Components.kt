@@ -1,6 +1,14 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +51,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -79,7 +94,7 @@ fun ScreenScaffold(
             } else {
                 LargeTopAppBar(
                     title = { Text(title) },
-                    navigationIcon = { if (onBack != null) TextButton(onBack) { Text("Back") } },
+                    navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(SonaraIcons.Back, "Back") } },
                     actions = actions,
                     scrollBehavior = behavior,
                 )
@@ -89,6 +104,7 @@ fun ScreenScaffold(
         Column(
             Modifier
                 .fillMaxSize()
+                .then(if (LocalStyleExtras.current.dotMatrix) Modifier.dotGrid() else Modifier)
                 .padding(padding)
                 .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 16.dp)
@@ -96,6 +112,24 @@ fun ScreenScaffold(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+private fun Modifier.dotGrid(): Modifier {
+    val color = MaterialTheme.colorScheme.outlineVariant
+    return drawBehind {
+        val step = 32.dp.toPx()
+        val radius = 1.dp.toPx()
+        var y = step / 2
+        while (y < size.height) {
+            var x = step / 4
+            while (x < size.width) {
+                drawCircle(color, radius, Offset(x, y))
+                x += step
+            }
+            y += step
+        }
     }
 }
 
@@ -112,6 +146,7 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
     val state = behavior.state
     val limit = with(density) { (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT).toPx() }
     SideEffect { if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit }
+    val extras = LocalStyleExtras.current
     val collapsed = (state.heightOffset / limit).coerceIn(0f, 1f)
     val colors = MaterialTheme.colorScheme
     Box(
@@ -121,16 +156,22 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
             .statusBarsPadding()
             .height(HERO_HEIGHT + (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT) * collapsed),
     ) {
+        val dot = colors.tertiary
         Text(
             title,
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 14.dp)
+                .padding(start = 16.dp, bottom = 14.dp - 2.dp * collapsed)
+                // The full-size text is taller than the collapsed bar; without this it is cut before being scaled.
+                .wrapContentHeight(Alignment.Bottom, unbounded = true)
                 .graphicsLayer {
                     val scale = 1 + (HERO_COLLAPSED_SCALE - 1) * collapsed
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(0f, 1f)
+                }
+                .drawBehind {
+                    if (extras.dotMatrix) drawCircle(dot, 5.dp.toPx(), Offset(size.width + 12.dp.toPx(), size.height * 0.76f))
                 }
                 .semantics { heading() },
             color = colors.primary,
@@ -138,6 +179,7 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
             fontSize = with(density) { HERO_TEXT.toSp() },
             lineHeight = with(density) { HERO_TEXT.toSp() },
             fontWeight = FontWeight.Black,
+            fontFamily = extras.heroFont,
             maxLines = 1,
             softWrap = false,
         )
@@ -158,10 +200,90 @@ private fun IconLabel(icon: ImageVector?, modifier: Modifier = Modifier, content
 }
 
 @Composable
-fun SectionCard(title: String, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SectionCard(title: String, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) =
+    SectionCard({ IconLabel(icon) { Text(cardTitle(title), style = MaterialTheme.typography.titleMedium) } }, content)
+
+/** Card whose title line is also its switch, with a coloured light and [status] beside the switch. */
+@Composable
+fun SwitchCard(
+    title: String,
+    status: String,
+    statusColor: Color,
+    icon: ImageVector,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) = SectionCard(
+    header = {
+        Row(
+            Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconLabel(icon, Modifier.weight(1f)) {
+                Text(cardTitle(title), style = MaterialTheme.typography.titleMedium)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlowingDot(statusColor)
+                Text(status, style = MaterialTheme.typography.bodyLarge)
+            }
+            Switch(checked, onCheckedChange = null)
+        }
+    },
+    content = content,
+)
+
+/** Card that folds down to its title line. [pinned] stays visible either way. */
+@Composable
+fun CollapsibleCard(
+    title: String,
+    icon: ImageVector,
+    collapsed: Boolean,
+    onCollapse: (Boolean) -> Unit,
+    pinned: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) = SectionCard(
+    header = {
+        val turn by animateFloatAsState(if (collapsed) 180f else 0f, label = "arrow")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = if (collapsed) "Expand" else "Minimise", role = Role.Button) { onCollapse(!collapsed) }
+                .semantics { stateDescription = if (collapsed) "Minimised" else "Expanded" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconLabel(icon, Modifier.weight(1f)) {
+                Text(cardTitle(title), style = MaterialTheme.typography.titleMedium)
+            }
+            Icon(SonaraIcons.Collapse, contentDescription = null, Modifier.graphicsLayer { rotationZ = turn })
+        }
+    },
+) {
+    AnimatedVisibility(!collapsed, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+    pinned()
+}
+
+/** A small light. The words beside it carry the meaning, so it is not described. */
+@Composable
+private fun GlowingDot(color: Color) {
+    Canvas(Modifier.size(8.dp)) {
+        val glow = 12.dp.toPx()
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.6f), Color.Transparent), center, glow), glow)
+        drawCircle(color)
+    }
+}
+
+@Composable
+private fun cardTitle(title: String) =
+    if (LocalStyleExtras.current.dotMatrix) title.uppercase(LocalConfiguration.current.locales[0]) else title
+
+@Composable
+private fun SectionCard(header: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconLabel(icon) { Text(title, style = MaterialTheme.typography.titleMedium) }
+            header()
             content()
         }
     }

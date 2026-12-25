@@ -35,6 +35,8 @@ data class Settings(
     val setupDone: Boolean = false,
     /** Null until the user has chosen. */
     val uiMode: UiMode? = null,
+    val look: Look = Look(),
+    val soundCollapsed: Boolean = false,
     val perOutput: Boolean = false,
     /** Keyed by output device name, or [MAIN]. */
     val tunings: Map<String, Tuning> = emptyMap(),

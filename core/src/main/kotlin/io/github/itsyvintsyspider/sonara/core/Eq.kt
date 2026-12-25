@@ -105,5 +105,15 @@ class EqCurve(profile: AudioProfile) {
     }
 }
 
+/** EQ response in dB, left and right averaged, with [stepsPerBand] points from each graphic EQ band to the next. */
+fun AudioProfile.bandResponse(stepsPerBand: Int): List<Float> {
+    val curve = EqCurve(this)
+    fun at(hz: Double) = ((curve.db(hz, Side.LEFT) + curve.db(hz, Side.RIGHT)) / 2).toFloat()
+    val bands = AudioProfile.GRAPHIC_HZ
+    return bands.zipWithNext().flatMap { (low, high) ->
+        List(stepsPerBand) { at(low * (high.toDouble() / low).pow(it.toDouble() / stepsPerBand)) }
+    } + at(bands.last().toDouble())
+}
+
 internal fun Float.within(range: ClosedFloatingPointRange<Float>, fallback: Float) =
     if (isFinite()) coerceIn(range) else fallback

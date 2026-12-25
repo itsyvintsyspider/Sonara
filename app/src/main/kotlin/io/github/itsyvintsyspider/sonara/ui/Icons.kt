@@ -24,7 +24,21 @@ object SonaraIcons {
     val Limiter = icon("M3 6H21M3 17C5 17 5 10 7.5 10H10C12 10 12 17 14 17S16 10 18 10H21")
     val Sliders = icon("M4 8H20M4 16H20M9 6V10M15 14V18")
 
-    private fun icon(path: String) = ImageVector.Builder(
+    val Settings = icon("M4 7H12M18 7H20M4 17H6M12 17H20M15 4.5A2.5 2.5 0 1 0 15 9.5A2.5 2.5 0 1 0 15 4.5M9 14.5A2.5 2.5 0 1 0 9 19.5A2.5 2.5 0 1 0 9 14.5")
+    val Back = icon("M20 12H4M10 6L4 12L10 18", mirrored = true)
+    val Collapse = icon("M6 15L12 9L18 15")
+    val Theme = icon("M20 14A8.5 8.5 0 1 1 10 4A7 7 0 0 0 20 14")
+    val Palette = icon("M12 3C8 8 6 11 6 14.5A6 6 0 0 0 18 14.5C18 11 16 8 12 3")
+    val Text = icon("M5 7V5H19V7M12 5V19M9 19H15")
+    val Wallpaper = icon("M4 5H20V19H4ZM4 16L9 11L13 15L15 13L20 17")
+    val View = icon("M4 5H20V19H4ZM4 10H20M10 10V19")
+    val Route = icon("M4 12H10M10 12L15 6H20M10 12L15 18H20")
+    val Output = icon("M4 15V12A8 8 0 0 1 20 12V15M4 14H7V20H4ZM17 14H20V20H17Z")
+    val Backup = icon("M12 4V15M8 11L12 15L16 11M4 19H20")
+    val Help = icon("M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 11V16M12 7.5H12.01")
+
+    private fun icon(path: String, mirrored: Boolean = false) = ImageVector.Builder(
+        autoMirror = mirrored,
         defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
     ).addPath(
         addPathNodes(path),

@@ -9,6 +9,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -46,7 +49,7 @@ fun HomeScreen(
     open: (Screen) -> Unit,
 ) {
     val tuning = settings.tuning(output)
-    ScreenScaffold("Sonara", onBack = null, hero = true, actions = { TextButton({ open(Screen.SETTINGS) }) { Text("Settings") } }) {
+    ScreenScaffold("Sonara", onBack = null, hero = true, actions = { IconButton({ open(Screen.SETTINGS) }) { Icon(SonaraIcons.Settings, "Settings") } }) {
         if (!permissions.allGranted) {
             Card(
                 onClick = { open(Screen.SETUP) },
@@ -65,20 +68,26 @@ fun HomeScreen(
             Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
         }
         PresetCard(settings, tuning, store)
-        if (settings.uiMode == UiMode.ADVANCED) AdvancedContent(tuning, store) else SimpleContent(tuning, store)
+        if (settings.uiMode == UiMode.ADVANCED) AdvancedContent(tuning, store) else SimpleContent(settings, tuning, store)
     }
 }
+
+private val ON_GREEN = Color(0xFF2EBD59)
+private val OFF_RED = Color(0xFFE5383B)
+private val BYPASS_AMBER = Color(0xFFF2A20C)
 
 @Composable
 private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> Unit, open: (Screen) -> Unit) {
     val statuses by LocalContext.current.sonara.engine.statuses.collectAsStateWithLifecycle()
-    SectionCard("Effects", SonaraIcons.Effects) {
-        val detail = when {
-            !settings.enabled -> "Off"
-            settings.bypassed -> "Bypassed"
-            else -> "On"
-        }
-        SwitchRow("Sonara", detail, settings.enabled) { on -> update { it.copy(enabled = on, bypassed = false) } }
+    val (status, light) = when {
+        !settings.enabled -> "Off" to OFF_RED
+        settings.bypassed -> "Bypassed" to BYPASS_AMBER
+        else -> "On" to ON_GREEN
+    }
+    SwitchCard(
+        "Effects", status, light, SonaraIcons.Effects, settings.enabled,
+        onChange = { on -> update { it.copy(enabled = on, bypassed = false) } },
+    ) {
         if (settings.enabled && !settings.bypassed) {
             if (statuses.isEmpty()) {
                 Text(
@@ -131,6 +140,13 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore)
         ChoiceRow(settings.presets, current, { it.name }) { preset ->
             guard { store.tune("preset") { Tuning(preset) } }
         }
+        // Advanced has its own, editable curve.
+        if (settings.uiMode == UiMode.SIMPLE) {
+            BandCurve(tuning.profile)
+            if (tuning.profile.compressor.enabled) {
+                Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(store::undo, enabled = canUndo) { Text("Undo") }
             TextButton({ guard { store.tune("reset") { Tuning() } } }, enabled = tuning != Tuning()) { Text("Reset") }
@@ -155,9 +171,13 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore)
 }
 
 @Composable
-private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
+private fun SimpleContent(settings: Settings, tuning: Tuning, store: SettingsStore) {
     val guard = rememberEditGuard(tuning)
-    SectionCard("Sound", SonaraIcons.Sliders) {
+    CollapsibleCard(
+        "Sound", SonaraIcons.Sliders, settings.soundCollapsed,
+        onCollapse = { collapsed -> store.update { it.copy(soundCollapsed = collapsed) } },
+        pinned = { BoostWarning(tuning) },
+    ) {
         if (tuning.custom != null) {
             Text("You have a custom sound from Advanced. Moving a slider asks first, then goes back to ${tuning.presetName} with these sliders.")
         }
@@ -175,7 +195,6 @@ private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
         slider("Clarity", SonaraIcons.Clarity, "More sparkle and detail", sliders.clarity) { copy(clarity = it) }
         slider("Vocals", SonaraIcons.Vocals, "Brings voices forward", sliders.vocals) { copy(vocals = it) }
         slider("Loudness", SonaraIcons.Loudness, "Makes quiet parts easier to hear", sliders.loudness) { copy(loudness = it) }
-        BoostWarning(tuning)
     }
 }
 

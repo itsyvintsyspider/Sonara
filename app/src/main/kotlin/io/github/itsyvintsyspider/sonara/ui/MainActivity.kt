@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,12 +11,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,24 +30,16 @@ import io.github.itsyvintsyspider.sonara.engine.SonaraService
 import io.github.itsyvintsyspider.sonara.setup.permissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 
-enum class Screen { HOME, SETUP, CHOOSE_VIEW, APPS, SETTINGS, DIAGNOSTICS }
+enum class Screen { HOME, SETUP, CHOOSE_VIEW, APPS, SETTINGS, LOOK, DIAGNOSTICS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { SonaraTheme { SonaraRoot() } }
+        setContent {
+            val settings by sonara.settings.flow.collectAsStateWithLifecycle()
+            SonaraTheme(settings.look) { SonaraRoot() }
+        }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SonaraTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    MaterialExpressiveTheme(
-        colorScheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
-        content = content,
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -112,6 +99,7 @@ private fun SonaraRoot() {
                 Screen.CHOOSE_VIEW -> ChooseViewScreen { mode -> store.update { it.copy(uiMode = mode) } }
                 Screen.APPS -> AppsScreen(settings, store::update, back)
                 Screen.SETTINGS -> SettingsScreen(settings, output, store::update, open, back)
+                Screen.LOOK -> LookScreen(settings.look, { look -> store.update { it.copy(look = look) } }, back)
                 Screen.DIAGNOSTICS -> DiagnosticsScreen(settings, permissions, store::update, back)
             }
         }

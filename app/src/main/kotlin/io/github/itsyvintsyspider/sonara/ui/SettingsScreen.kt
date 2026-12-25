@@ -50,12 +50,16 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     ScreenScaffold("Settings", onBack) {
-        SectionCard("View") {
+        SectionCard("Look and feel", SonaraIcons.Palette) {
+            Text("Theme, colours and text")
+            Button({ open(Screen.LOOK) }) { Text("Customise") }
+        }
+        SectionCard("View", SonaraIcons.View) {
             ChoiceRow(UiMode.entries, settings.uiMode, { if (it == UiMode.SIMPLE) "Simple" else "Advanced" }) { mode ->
                 update { it.copy(uiMode = mode) }
             }
         }
-        SectionCard("Mode") {
+        SectionCard("Mode", SonaraIcons.Route) {
             ChoiceRow(Mode.entries, settings.mode, { if (it == Mode.LEGACY) "Legacy" else "Non-Legacy" }) { mode ->
                 update { it.copy(mode = mode) }
             }
@@ -67,7 +71,7 @@ fun SettingsScreen(
                 },
             )
         }
-        SectionCard("Outputs") {
+        SectionCard("Outputs", SonaraIcons.Output) {
             SwitchRow(
                 "Separate sound for each output",
                 "Speaker, wired and each Bluetooth device keep their own sound. Now playing through: ${output ?: "unknown"}",
@@ -75,7 +79,7 @@ fun SettingsScreen(
             ) { on -> update { it.copy(perOutput = on) } }
         }
         BackupCard(settings, update)
-        SectionCard("Help") {
+        SectionCard("Help", SonaraIcons.Help) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ open(Screen.SETUP) }) { Text("Permissions") }
                 OutlinedButton({ open(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
@@ -101,7 +105,7 @@ private fun BackupCard(settings: Settings, update: ((Settings) -> Settings) -> U
             message = if (pending == null) "That is not a Sonara backup." else null
         }
     }
-    SectionCard("Backup") {
+    SectionCard("Backup", SonaraIcons.Backup) {
         Text("Saves your sounds, presets and app choices to a file. It includes app and audio device names.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ save.launch("sonara-backup.json") }) { Text("Back up") }
