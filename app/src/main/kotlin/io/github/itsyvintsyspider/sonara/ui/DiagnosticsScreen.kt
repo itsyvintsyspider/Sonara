@@ -68,7 +68,7 @@ fun StatusList(statuses: List<EffectStatus>) {
     statuses.forEach { status ->
         val name = status.target.packageName?.let { pkg -> remember(pkg) { context.appLabel(pkg) } } ?: "All audio"
         Text(
-            "$name: ${status.state.label}",
+            "$name: ${status.state.label}${status.detail?.let { " ($it)" }.orEmpty()}",
             color = if (status.state == AttachState.ACTIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
     }

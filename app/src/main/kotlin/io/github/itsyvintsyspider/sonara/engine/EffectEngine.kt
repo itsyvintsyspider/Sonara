@@ -72,7 +72,7 @@ class EffectEngine {
             val result = effect.setEnabled(true)
             check(result == AudioEffect.SUCCESS) { "enable returned $result" }
             attached[target.sessionId] = Attached(target, effect)
-            log("Attached to session ${target.sessionId}")
+            log("Attached to session ${target.sessionId} using ${provider(effect)}")
             null
         } catch (e: RuntimeException) {
             effect?.release()
@@ -140,7 +140,7 @@ class EffectEngine {
             !kept -> AttachState.NOT_CONFIRMED
             else -> AttachState.ACTIVE
         }
-        EffectStatus(item.target, state)
+        EffectStatus(item.target, state, "engine: ${provider(effect)}".takeIf { state == AttachState.NOT_CONFIRMED })
     } catch (e: RuntimeException) {
         EffectStatus(item.target, AttachState.FAILED, describe(e))
     }
@@ -169,6 +169,13 @@ class EffectEngine {
         val time = LocalTime.now().truncatedTo(ChronoUnit.SECONDS)
         _events.update { (it + "$time $message").takeLast(MAX_EVENTS) }
     }
+
+    /**
+     * Android picks the implementation by effect type, and add-on modules can register their own under
+     * DynamicsProcessing's type, so what answers is not always Android's engine.
+     */
+    private fun provider(effect: AudioEffect) =
+        runCatching { effect.descriptor.let { "${it.name} by ${it.implementor}" } }.getOrDefault("unknown engine")
 
     private fun describe(e: RuntimeException) = "${e.javaClass.simpleName}: ${e.message}"
 
