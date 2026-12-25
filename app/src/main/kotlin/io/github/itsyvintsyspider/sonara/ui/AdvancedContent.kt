@@ -53,7 +53,7 @@ fun AdvancedContent(tuning: Tuning, store: SettingsStore, selected: Int, onSelec
                 Section.GRAPHIC -> Graphic(profile, edit)
                 Section.LEVELS -> Levels(profile, edit)
                 Section.DYNAMICS -> Dynamics(profile, edit)
-                Section.IMPORT -> ImportSection(profile, edit)
+                Section.IMPORT -> ImportSection(profile, store, edit)
             }
         }
     }
@@ -114,15 +114,19 @@ private fun Graphic(profile: AudioProfile, edit: Edit) = HomeCard("Graphic EQ", 
 }
 
 @Composable
-private fun Levels(profile: AudioProfile, edit: Edit) = HomeCard("Levels", SonaraIcons.Levels) {
-    ValueSlider("Preamp", profile.preampDb, AudioProfile.PREAMP_DB, " dB") { v -> edit("preamp") { it.copy(preampDb = v) } }
-    SwitchRow(
-        "Auto headroom", "Lowers the preamp to match EQ boosts, so they do not distort. " +
-            "Applied now: ${formatted(profile.effectivePreampDb, 1)} dB",
-        profile.autoHeadroom,
-    ) { on -> edit("headroom") { it.copy(autoHeadroom = on) } }
-    ValueSlider("Balance (left to right)", profile.balance * 100, -100f..100f, "%", decimals = 0) { v ->
-        edit("balance") { it.copy(balance = v / 100) }
+private fun Levels(profile: AudioProfile, edit: Edit) {
+    HomeCard("Preamp", SonaraIcons.Levels) {
+        ValueSlider("Preamp", profile.preampDb, AudioProfile.PREAMP_DB, " dB") { v -> edit("preamp") { it.copy(preampDb = v) } }
+        SwitchRow(
+            "Auto headroom", "Lowers the preamp to match EQ boosts, so they do not distort. " +
+                "Applied now: ${formatted(profile.effectivePreampDb, 1)} dB",
+            profile.autoHeadroom,
+        ) { on -> edit("headroom") { it.copy(autoHeadroom = on) } }
+    }
+    HomeCard("Balance", SonaraIcons.Balance) {
+        ValueSlider("Left to right", profile.balance * 100, -100f..100f, "%", decimals = 0) { v ->
+            edit("balance") { it.copy(balance = v / 100) }
+        }
     }
 }
 

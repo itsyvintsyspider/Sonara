@@ -40,11 +40,12 @@ import io.github.itsyvintsyspider.sonara.core.TextStyleChoice
 import io.github.itsyvintsyspider.sonara.core.ThemeMode
 import io.github.itsyvintsyspider.sonara.core.toneColor
 
-private val FONT_LICENSES = listOf(
+private val LICENSES = listOf(
     "Google Sans Flex" to R.raw.google_sans_flex_license,
     "Inter Tight" to R.raw.inter_tight_license,
     "Instrument Serif" to R.raw.instrument_serif_license,
     "Geist Mono" to R.raw.geist_mono_license,
+    "EasyEffects-Presets by JackHack96 (the basis of Speaker Auto Gain, Perfect EQ and Boosted)" to R.raw.easyeffects_presets_license,
 )
 
 @Composable
@@ -75,19 +76,19 @@ fun LookScreen(look: Look, onChange: (Look) -> Unit, onBack: () -> Unit) {
                 "Fonts: Google Sans Flex, Inter Tight, Instrument Serif and Geist Mono, under the SIL Open Font License.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            TextButton({ showLicense = true }) { Text("Font licences") }
+            TextButton({ showLicense = true }) { Text("Licences") }
         }
     }
     if (showLicense) {
         val resources = LocalResources.current
         val license = remember(resources) {
-            FONT_LICENSES.joinToString("\n\n\n") { (name, file) ->
+            LICENSES.joinToString("\n\n\n") { (name, file) ->
                 name + "\n\n" + resources.openRawResource(file).bufferedReader().use { it.readText() }
             }
         }
         AlertDialog(
             onDismissRequest = { showLicense = false },
-            title = { Text("Font licences") },
+            title = { Text("Licences") },
             text = {
                 Text(license, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
             },

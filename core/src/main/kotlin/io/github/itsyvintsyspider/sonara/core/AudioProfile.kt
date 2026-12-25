@@ -93,23 +93,105 @@ data class AudioProfile(
     }
 }
 
-/** The Simple screen's sliders, each 0 to 100. */
+/** A character for one of the Simple sliders. [maxDb] is its main boost at the top of the slider. */
+interface SliderMode {
+    val label: String
+    val detail: String
+    val maxDb: Float
+}
+
+/** [filters] are the gains at the top of the slider. */
 @Serializable
-data class Sliders(val bass: Int = 0, val clarity: Int = 0, val vocals: Int = 0, val loudness: Int = 0) {
-    fun sanitized() = Sliders(
-        bass.coerceIn(0, 100), clarity.coerceIn(0, 100), vocals.coerceIn(0, 100), loudness.coerceIn(0, 100),
+enum class BassMode(override val label: String, override val detail: String, internal val filters: List<EqFilter>) : SliderMode {
+    NATURAL("Natural", "Deeper, fuller low end", listOf(EqFilter(FilterType.LOW_SHELF, 100, 9f, 0.7f))),
+    PUNCHY(
+        "Punchy", "Strong, tight kick with less mud",
+        listOf(EqFilter(FilterType.PEAK, 70, 13f, 0.9f), EqFilter(FilterType.PEAK, 300, -3f, 1f)),
+    ),
+    SUBWOOFER("Subwoofer", "Heavy rumble in the deepest bass", listOf(EqFilter(FilterType.LOW_SHELF, 65, 15f, 0.8f)));
+
+    override val maxDb get() = filters.maxOf { it.gainDb }
+}
+
+/** [filters] are the gains at the top of the slider. */
+@Serializable
+enum class ClarityMode(override val label: String, override val detail: String, internal val filters: List<EqFilter>) : SliderMode {
+    NATURAL("Natural", "More sparkle and detail", listOf(EqFilter(FilterType.HIGH_SHELF, 6000, 6f, 0.7f))),
+    CRISP(
+        "Crisp", "Sharp, forward detail",
+        listOf(EqFilter(FilterType.PEAK, 3500, 4f, 1f), EqFilter(FilterType.HIGH_SHELF, 6000, 9f, 0.7f)),
+    ),
+    AIRY("Airy", "Strong shimmer at the very top", listOf(EqFilter(FilterType.HIGH_SHELF, 10000, 12f, 0.7f)));
+
+    override val maxDb get() = filters.maxOf { it.gainDb }
+}
+
+/** [filters] are the gains at the top of the slider. */
+@Serializable
+enum class VocalsMode(override val label: String, override val detail: String, internal val filters: List<EqFilter>) : SliderMode {
+    NATURAL(
+        "Natural", "Brings voices forward",
+        listOf(EqFilter(FilterType.PEAK, 250, -2f, 1f), EqFilter(FilterType.PEAK, 2200, 5f, 0.8f)),
+    ),
+    CLEAR(
+        "Clear", "Sharper words, good for speech",
+        listOf(EqFilter(FilterType.PEAK, 250, -4f, 0.9f), EqFilter(FilterType.PEAK, 3000, 8f, 0.9f)),
+    ),
+    SPOTLIGHT(
+        "Spotlight", "Lifts voices and turns down the bass and treble around them",
+        listOf(
+            EqFilter(FilterType.LOW_SHELF, 120, -6f, 0.7f), EqFilter(FilterType.PEAK, 1800, 6f, 0.7f),
+            EqFilter(FilterType.HIGH_SHELF, 9000, -5f, 0.7f),
+        ),
+    );
+
+    override val maxDb get() = filters.maxOf { it.gainDb }
+}
+
+/** [compressor] is the setting at the top of the slider. */
+@Serializable
+enum class LoudnessMode(override val label: String, override val detail: String, internal val compressor: Compressor) : SliderMode {
+    NATURAL(
+        "Natural", "Makes quiet parts easier to hear",
+        Compressor(enabled = true, ratio = 3f, thresholdDb = -24f, kneeDb = 10f, gainDb = 8f),
+    ),
+    LOUD(
+        "Loud", "Fuller and louder overall",
+        Compressor(enabled = true, releaseMs = 120f, ratio = 4f, thresholdDb = -20f, kneeDb = 6f, gainDb = 12f),
+    ),
+    NIGHT(
+        "Night", "Quiet parts come up, loud parts come down",
+        Compressor(enabled = true, attackMs = 10f, releaseMs = 400f, ratio = 6f, thresholdDb = -34f, kneeDb = 10f, gainDb = 12f),
+    );
+
+    override val maxDb get() = compressor.gainDb
+}
+
+/** The Simple screen's sliders, each 0 to 100 percent of its mode's full strength. */
+@Serializable
+data class Sliders(
+    val bass: Float = 0f,
+    val clarity: Float = 0f,
+    val vocals: Float = 0f,
+    val loudness: Float = 0f,
+    val bassMode: BassMode = BassMode.NATURAL,
+    val clarityMode: ClarityMode = ClarityMode.NATURAL,
+    val vocalsMode: VocalsMode = VocalsMode.NATURAL,
+    val loudnessMode: LoudnessMode = LoudnessMode.NATURAL,
+) {
+    fun sanitized() = copy(
+        bass = bass.within(0f..100f, 0f), clarity = clarity.within(0f..100f, 0f),
+        vocals = vocals.within(0f..100f, 0f), loudness = loudness.within(0f..100f, 0f),
     )
 
-    private fun filters() = listOf(
-        EqFilter(FilterType.LOW_SHELF, 100, share(bass, 9f), 0.7f),
-        EqFilter(FilterType.HIGH_SHELF, 6000, share(clarity, 6f), 0.7f),
-        EqFilter(FilterType.PEAK, 250, share(vocals, -2f), 1f),
-        EqFilter(FilterType.PEAK, 2200, share(vocals, 5f), 0.8f),
-    ).filter { it.gainDb != 0f }
+    private fun filters(): List<EqFilter> =
+        listOf(bass to bassMode.filters, clarity to clarityMode.filters, vocals to vocalsMode.filters)
+            .flatMap { (percent, filters) -> filters.map { it.copy(gainDb = share(percent, it.gainDb)) } }
+            .filter { it.gainDb != 0f }
 
-    private fun compressor() = Compressor(
-        enabled = true, ratio = 1f + share(loudness, 2f), thresholdDb = -24f, kneeDb = 10f, gainDb = share(loudness, 8f),
-    )
+    private fun compressor() = loudnessMode.compressor.let {
+        it.copy(ratio = 1f + share(loudness, it.ratio - 1), gainDb = share(loudness, it.gainDb))
+    }
 
     fun applyTo(base: AudioProfile) = base.copy(
         filters = (base.filters + filters()).take(AudioProfile.MAX_FILTERS),
@@ -123,7 +205,7 @@ data class Sliders(val bass: Int = 0, val clarity: Int = 0, val vocals: Int = 0,
         compressor().takeIf { loudness > 0 }?.let { "Compressor at ${it.ratio}:1 with +${it.gainDb} dB gain" },
     )
 
-    private fun share(value: Int, max: Float) = (value * max / 10).roundToInt() / 10f
+    private fun share(percent: Float, max: Float) = (percent * max / 10).roundToInt() / 10f
 }
 
 @Serializable
@@ -139,6 +221,6 @@ val BUILT_IN_PRESETS: List<Preset> = listOf(
         "Late night",
         AudioProfile(compressor = Compressor(enabled = true, ratio = 4f, thresholdDb = -30f, kneeDb = 10f, gainDb = 6f)),
     ),
-)
+) + SPEAKER_PRESETS
 
 private fun graphic(vararg gains: Float) = AudioProfile(graphicDb = gains.toList())

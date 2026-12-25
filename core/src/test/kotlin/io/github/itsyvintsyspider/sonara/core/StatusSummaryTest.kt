@@ -31,6 +31,6 @@ class StatusSummaryTest {
     fun `bypass wins and edits are named`() {
         assertEquals("Effects bypassed", summary(settings.copy(bypassed = true), status(1, "music")).title)
         assertEquals("Custom", Settings(tunings = mapOf(Settings.MAIN to Tuning().edited { it })).soundName(null, null))
-        assertEquals("Flat, adjusted", Settings(tunings = mapOf(Settings.MAIN to Tuning(sliders = Sliders(5)))).soundName(null, null))
+        assertEquals("Flat, adjusted", Settings(tunings = mapOf(Settings.MAIN to Tuning(sliders = Sliders(5f)))).soundName(null, null))
     }
 }

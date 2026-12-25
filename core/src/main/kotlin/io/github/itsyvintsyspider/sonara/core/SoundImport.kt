@@ -1,5 +1,7 @@
 package io.github.itsyvintsyspider.sonara.core
 
+import java.io.IOException
+import java.util.zip.ZipInputStream
 import kotlin.math.ln
 import kotlin.math.log10
 
@@ -26,6 +28,35 @@ fun importSound(fileName: String, bytes: ByteArray): ImportResult {
         else -> ImportResult.Failed("This is not a DDC, impulse response or AutoEq file.")
     }
 }
+
+/** Like [importSound], but also opens a .zip and returns every curve in it. Other files in the zip are ignored. */
+fun importSounds(fileName: String, bytes: ByteArray): List<ImportResult> {
+    if (bytes.size < 4 || String(bytes, 0, 4, Charsets.ISO_8859_1) != "PK\u0003\u0004") return listOf(importSound(fileName, bytes))
+    val curves = mutableListOf<ImportResult>()
+    var left = MAX_UNZIPPED_BYTES
+    try {
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            repeat(MAX_ZIP_ENTRIES) {
+                val entry = zip.nextEntry ?: return@use
+                if (entry.isDirectory) return@repeat
+                // Limits what a damaged or hostile zip can unpack to.
+                val content = zip.readNBytes(minOf(left, MAX_IMPORT_BYTES) + 1)
+                left -= content.size
+                if (left < 0 || content.size > MAX_IMPORT_BYTES) return listOf(ImportResult.Failed("This zip file is too large."))
+                importSound(entry.name.substringAfterLast('/'), content).takeIf { it is ImportResult.Curve }?.let(curves::add)
+            }
+        }
+    } catch (_: IOException) {
+        if (curves.isEmpty()) return listOf(ImportResult.Failed("This zip file is damaged."))
+    } catch (_: IllegalArgumentException) {
+        // Thrown for entry names that are not valid text.
+        if (curves.isEmpty()) return listOf(ImportResult.Failed("This zip file is damaged."))
+    }
+    return curves.ifEmpty { listOf(ImportResult.Failed("There are no DDC, impulse response or AutoEq graphic files in this zip.")) }
+}
+
+private const val MAX_UNZIPPED_BYTES = 128_000_000
+private const val MAX_ZIP_ENTRIES = 1000
 
 /** Adds an imported sound. The preamp is left to auto headroom, which works it out from the actual peak. */
 fun AudioProfile.withImport(result: ImportResult): AudioProfile = when (result) {

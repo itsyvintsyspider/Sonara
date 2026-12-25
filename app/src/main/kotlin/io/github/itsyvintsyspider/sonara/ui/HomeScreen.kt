@@ -33,6 +33,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.itsyvintsyspider.sonara.SettingsStore
+import io.github.itsyvintsyspider.sonara.core.BassMode
+import io.github.itsyvintsyspider.sonara.core.ClarityMode
+import io.github.itsyvintsyspider.sonara.core.VocalsMode
+import io.github.itsyvintsyspider.sonara.core.SliderMode
+import io.github.itsyvintsyspider.sonara.core.LoudnessMode
 import io.github.itsyvintsyspider.sonara.core.BIG_BOOST_DB
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.Preset
@@ -43,7 +48,6 @@ import io.github.itsyvintsyspider.sonara.core.UiMode
 import io.github.itsyvintsyspider.sonara.core.boostDb
 import io.github.itsyvintsyspider.sonara.setup.PermissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
-import kotlin.math.roundToInt
 
 class CardFolds(val settings: Settings, val store: SettingsStore)
 
@@ -231,25 +235,40 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore)
 @Composable
 private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
     val guard = rememberEditGuard(tuning)
-    HomeCard("Sound", SonaraIcons.Sliders, pinned = { BoostWarning(tuning) }) {
-        if (tuning.custom != null) {
-            Text("You have a custom sound from Advanced. Moving a slider asks first, then goes back to ${tuning.presetName} with these sliders.")
-        }
-        val sliders = tuning.sliders
+    val sliders = tuning.sliders
 
-        @Composable
-        fun slider(label: String, icon: ImageVector, detail: String, value: Int, change: Sliders.(Int) -> Sliders) {
-            ValueSlider(label, value.toFloat(), 0f..100f, "%", decimals = 0, icon = icon) { new ->
-                val amount = new.roundToInt()
-                guard { store.tune(label) { it.copy(sliders = it.sliders.change(amount), custom = null) } }
-            }
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+    @Composable
+    fun <M : SliderMode> card(
+        title: String,
+        icon: ImageVector,
+        percent: Float,
+        mode: M,
+        modes: List<M>,
+        pinned: @Composable () -> Unit = {},
+        change: Sliders.(Float, M) -> Sliders,
+    ) = HomeCard(title, icon, pinned = pinned) {
+        fun set(control: String, newPercent: Float, newMode: M) = guard {
+            store.tune(control) { it.copy(sliders = it.sliders.change(newPercent, newMode), custom = null) }
         }
-        slider("Bass", SonaraIcons.Bass, "Deeper, fuller low end", sliders.bass) { copy(bass = it) }
-        slider("Clarity", SonaraIcons.Clarity, "More sparkle and detail", sliders.clarity) { copy(clarity = it) }
-        slider("Vocals", SonaraIcons.Vocals, "Brings voices forward", sliders.vocals) { copy(vocals = it) }
-        slider("Loudness", SonaraIcons.Loudness, "Makes quiet parts easier to hear", sliders.loudness) { copy(loudness = it) }
+        ValueSlider("Boost", percent * mode.maxDb / 100, 0f..mode.maxDb, " dB") { set(title, it * 100 / mode.maxDb, mode) }
+        ChoiceRow(modes, mode, { it.label }) { set("$title mode", percent, it) }
+        Text(mode.detail, style = MaterialTheme.typography.bodySmall)
     }
+
+    if (tuning.custom != null) {
+        Text("You have a custom sound from Advanced. Changing these asks first, then goes back to ${tuning.presetName} with these boosts.")
+    }
+    card("Bass", SonaraIcons.Bass, sliders.bass, sliders.bassMode, BassMode.entries) { v, m -> copy(bass = v, bassMode = m) }
+    card("Clarity", SonaraIcons.Clarity, sliders.clarity, sliders.clarityMode, ClarityMode.entries) { v, m ->
+        copy(clarity = v, clarityMode = m)
+    }
+    card("Vocals", SonaraIcons.Vocals, sliders.vocals, sliders.vocalsMode, VocalsMode.entries) { v, m ->
+        copy(vocals = v, vocalsMode = m)
+    }
+    card(
+        "Loudness", SonaraIcons.Loudness, sliders.loudness, sliders.loudnessMode, LoudnessMode.entries,
+        pinned = { BoostWarning(tuning) },
+    ) { v, m -> copy(loudness = v, loudnessMode = m) }
 }
 
 @Composable

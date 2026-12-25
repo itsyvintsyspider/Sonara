@@ -27,7 +27,11 @@ class SettingsStore(context: Context, private val output: StateFlow<String?>) {
     fun update(change: (Settings) -> Settings) {
         val next = change(state.value)
         if (next == state.value) return
-        prefs.edit { putString(KEY, next.toJson()) }
+        prefs.edit {
+            putString(KEY, next.copy(library = emptyList()).toJson())
+            // Kept apart because it is large and other settings change many times a second while a slider moves.
+            if (next.library != state.value.library) putString(LIBRARY_KEY, Settings(library = next.library).toJson())
+        }
         state.value = next
     }
 
@@ -62,7 +66,8 @@ class SettingsStore(context: Context, private val output: StateFlow<String?>) {
     }
 
     private fun load(): Settings {
-        prefs.getString(KEY, null)?.let { return Settings.fromJson(it) ?: Settings() }
+        val library = prefs.getString(LIBRARY_KEY, null)?.let(Settings::fromJson)?.library.orEmpty()
+        prefs.getString(KEY, null)?.let { return (Settings.fromJson(it) ?: Settings()).copy(library = library) }
         // Version 0.1.0 stored separate values.
         return Settings(
             enabled = prefs.getBoolean("enabled", false),
@@ -74,6 +79,7 @@ class SettingsStore(context: Context, private val output: StateFlow<String?>) {
 
     private companion object {
         const val KEY = "json"
+        const val LIBRARY_KEY = "library"
         const val SAME_STEP_MS = 1000L
         const val MAX_UNDO = 50
     }

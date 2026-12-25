@@ -1,7 +1,10 @@
 package io.github.itsyvintsyspider.sonara.core
 
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -162,5 +165,23 @@ class SoundImportTest {
         fft(re, im)
         assertEquals(-32.0, im[5], 1e-9)
         assertEquals(0.0, im[6], 1e-9)
+    }
+
+    @Test
+    fun `zip gives every curve inside and ignores the rest`() {
+        fun zip(vararg files: Pair<String, String>) = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                files.forEach { (name, text) ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                }
+            }
+        }.toByteArray()
+        val ddc = ddcLine(48000, EqFilter(gainDb = 3f))
+        val kit = zip("kit/README.md" to "hello", "kit/one.vdc" to ddc, "two.txt" to "GraphicEQ: 20 1; 20000 1")
+        assertEquals(listOf("one", "two"), importSounds("kit.zip", kit).map { curve(it).name })
+        assertIs<ImportResult.Failed>(importSounds("kit.zip", zip("a.txt" to "hello")).single())
+        assertIs<ImportResult.Failed>(importSounds("kit.zip", "PK\u0003\u0004 broken".toByteArray()).single())
+        assertEquals("one", curve(importSounds("one.vdc", ddc.toByteArray()).single()).name)
     }
 }

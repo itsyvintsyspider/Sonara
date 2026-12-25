@@ -42,6 +42,8 @@ data class Settings(
     /** Keyed by output device name, or [MAIN]. */
     val tunings: Map<String, Tuning> = emptyMap(),
     val userPresets: List<Preset> = emptyList(),
+    /** Imported curves to choose from. Sounds hold their own copy, so deleting one here does not change a preset. */
+    val library: List<ImportedCurve> = emptyList(),
     /** Not saved, so a forgotten test cannot leave the sound dull after a restart. */
     @Transient val muffleTest: Boolean = false,
 ) {
@@ -61,7 +63,7 @@ data class Settings(
         val tuning = tuning(output)
         return when {
             tuning.custom != null -> "Custom"
-            tuning.sliders != Sliders() -> "${tuning.presetName}, adjusted"
+            tuning.sliders.describe().isNotEmpty() -> "${tuning.presetName}, adjusted"
             else -> tuning.presetName
         }
     }
@@ -76,21 +78,55 @@ data class Settings(
         appPresets = appPresets.filterValues { it != name },
     )
 
+    /** [curve] as it is, or would be, called in the library. */
+    fun named(curve: ImportedCurve): ImportedCurve {
+        val sameKind = library.filter { it.kind == curve.kind }
+        sameKind.find { it.left == curve.left && it.right == curve.right }?.let { return it }
+        val name = (sequenceOf(curve.name) + generateSequence(2) { it + 1 }.map { "${curve.name.take(ImportedCurve.MAX_NAME - 4)} $it" })
+            .first { name -> sameKind.none { it.name == name } }
+        return curve.copy(name = name, enabled = true)
+    }
+
+    /** Skips curves already in the library, and any that no longer fit. */
+    fun addCurves(curves: List<ImportedCurve>): Settings = curves.fold(this) { settings, curve ->
+        val named = settings.named(curve)
+        if (named in settings.library || settings.library.size >= MAX_LIBRARY) settings else settings.copy(library = settings.library + named)
+    }
+
+    fun deleteCurve(curve: ImportedCurve) = copy(library = library - curve)
+
     fun toJson(): String = JSON.encodeToString(serializer(), this)
 
     /** Takes sounds, presets and app choices from [backup], but not whether effects are running. */
     fun restoredFrom(backup: Settings) = backup.copy(
         enabled = enabled, bypassed = bypassed, setupDone = setupDone, uiMode = backup.uiMode ?: uiMode,
+        library = addCurves(backup.library).library,
     )
+
+    /** Renames the user's presets that share a name with a built-in one added later, so they are kept. */
+    private fun withoutNameClashes(): Settings {
+        val taken = userPresets.map { it.name }.toMutableSet()
+        val renamed = userPresets.filter { user -> BUILT_IN_PRESETS.any { it.name.equals(user.name, ignoreCase = true) } }
+            .associate { user ->
+                user.name to generateSequence(2) { it + 1 }.map { "${user.name} $it" }.first(taken::add)
+            }
+        return copy(
+            userPresets = userPresets.map { it.copy(name = renamed[it.name] ?: it.name) },
+            appPresets = appPresets.mapValues { renamed[it.value] ?: it.value },
+            tunings = tunings.mapValues { (_, tuning) -> tuning.copy(presetName = renamed[tuning.presetName] ?: tuning.presetName) },
+        )
+    }
 
     private fun sanitized() = copy(
         tunings = tunings.mapValues { it.value.sanitized() },
         userPresets = userPresets.filter { isValidPresetName(it.name) }.distinctBy { it.name }
             .map { it.copy(profile = it.profile.sanitized()) },
+        library = library.mapNotNull { it.sanitized() }.distinctBy { it.kind to it.name }.take(MAX_LIBRARY),
     )
 
     companion object {
         const val MAIN = "main"
+        const val MAX_LIBRARY = 200
         private const val MAX_NAME = 40
         private val JSON = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
 
@@ -99,7 +135,7 @@ data class Settings(
 
         /** Null when [text] is not a Sonara settings file. Values outside the allowed ranges are clamped. */
         fun fromJson(text: String): Settings? =
-            runCatching { JSON.decodeFromString(serializer(), text).sanitized() }.getOrNull()
+            runCatching { JSON.decodeFromString(serializer(), text).withoutNameClashes().sanitized() }.getOrNull()
 
         /** Every valid file has these, so an unrelated JSON file is not mistaken for an empty backup. */
         fun isBackup(text: String) = "\"tunings\"" in text && "\"userPresets\"" in text && fromJson(text) != null

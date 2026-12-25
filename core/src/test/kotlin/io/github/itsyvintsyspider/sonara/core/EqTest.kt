@@ -52,7 +52,7 @@ class EqTest {
         val peak = AudioProfile(filters = listOf(EqFilter(frequencyHz = 1000, gainDb = 6f))).bandResponse(6)
         assertEquals(55, peak.size)
         assertEquals(6f, peak[5 * 6], 0.001f)
-        assertTrue(Sliders(bass = 100).applyTo(AudioProfile()).bandResponse(6).first() > 8f)
+        assertTrue(Sliders(bass = 100f).applyTo(AudioProfile()).bandResponse(6).first() > 8f)
     }
 
     @Test

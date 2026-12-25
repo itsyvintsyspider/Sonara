@@ -5,7 +5,7 @@ import kotlin.math.pow
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class CurveKind(val label: String) { DDC("ViPER DDC"), IRS("Impulse response"), GRAPHIC("AutoEq graphic") }
+enum class CurveKind(val label: String) { DDC("ViPER DDC"), IRS("Impulse response"), GRAPHIC("AutoEq") }
 
 /** Loudness by frequency taken from a file, in dB at [GRID_HZ]. */
 @Serializable
@@ -32,7 +32,7 @@ data class ImportedCurve(
 
     companion object {
         const val POINTS = 200
-        const val MAX_NAME = 60
+        const val MAX_NAME = 80
         val LIMIT_DB = -24f..24f
         private val STEP = ln(1000.0) / (POINTS - 1)
 
