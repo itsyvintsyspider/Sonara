@@ -1,0 +1,15 @@
+PlaybackActivityMonitor dump time: 10:00:00 AM
+
+  playback listeners:
+
+
+  players:
+  AudioPlaybackConfiguration piid:15 deviceIds:[3] type:android.media.SoundPool u/pid:1000/1500 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800 tags= bundle=null sessionId:0 mutedState:none FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:87 deviceIds:[3] type:android.media.AudioTrack u/pid:10234/5678 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0x0 tags= bundle=null sessionId:1241 mutedState:none FormatInfo{isSpatialized=false, channelMask=0x3, sampleRate=48000}
+(not logged)  AudioPlaybackConfiguration piid:95 deviceIds:[] type:AAudio u/pid:10250/6100 state:paused attr:AudioAttributes: usage=USAGE_GAME content=CONTENT_TYPE_UNKNOWN flags=0x0 tags= bundle=null sessionId:1257 mutedState:streamVolume clientVolume  FormatInfo{isSpatialized=false, channelMask=0x3, sampleRate=44100}
+
+  ducked players piids:
+
+  faded out players piids:
+
+  muted player piids due to call/ring:
