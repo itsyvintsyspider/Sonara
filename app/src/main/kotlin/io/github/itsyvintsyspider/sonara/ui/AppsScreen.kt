@@ -3,6 +3,7 @@ package io.github.itsyvintsyspider.sonara.ui
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import io.github.itsyvintsyspider.sonara.Settings
+import io.github.itsyvintsyspider.sonara.core.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,11 +48,17 @@ fun AppsScreen(settings: Settings, update: ((Settings) -> Settings) -> Unit, onB
             shown.isEmpty() -> Text("No apps match.")
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(shown, key = { it.packageName }) { app ->
-                    SwitchRow(app.label, app.packageName, app.packageName in settings.selectedApps) { on ->
-                        update {
-                            it.copy(
-                                selectedApps = if (on) it.selectedApps + app.packageName else it.selectedApps - app.packageName,
-                            )
+                    val pkg = app.packageName
+                    Column {
+                        SwitchRow(app.label, pkg, pkg in settings.selectedApps, leading = { AppIcon(pkg) }) { on ->
+                            update { it.copy(selectedApps = if (on) it.selectedApps + pkg else it.selectedApps - pkg) }
+                        }
+                        if (pkg in settings.selectedApps) {
+                            ChoiceRow(
+                                listOf(null) + settings.presets.map { it.name }, settings.appPresets[pkg], { it ?: "Main sound" },
+                            ) { name ->
+                                update { it.copy(appPresets = if (name == null) it.appPresets - pkg else it.appPresets + (pkg to name)) }
+                            }
                         }
                     }
                 }

@@ -1,5 +1,8 @@
 package io.github.itsyvintsyspider.sonara.core
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class Mode { LEGACY, NON_LEGACY }
 
 const val GLOBAL_SESSION = 0

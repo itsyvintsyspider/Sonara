@@ -5,28 +5,34 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.itsyvintsyspider.sonara.Settings
+import io.github.itsyvintsyspider.sonara.SettingsStore
+import io.github.itsyvintsyspider.sonara.core.BIG_BOOST_DB
 import io.github.itsyvintsyspider.sonara.core.Mode
-import io.github.itsyvintsyspider.sonara.core.ToneShape
+import io.github.itsyvintsyspider.sonara.core.Preset
+import io.github.itsyvintsyspider.sonara.core.Settings
+import io.github.itsyvintsyspider.sonara.core.Sliders
+import io.github.itsyvintsyspider.sonara.core.Tuning
+import io.github.itsyvintsyspider.sonara.core.UiMode
+import io.github.itsyvintsyspider.sonara.core.boostDb
 import io.github.itsyvintsyspider.sonara.setup.PermissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 import kotlin.math.roundToInt
@@ -34,13 +40,13 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     settings: Settings,
+    output: String?,
     permissions: PermissionStatus,
-    update: ((Settings) -> Settings) -> Unit,
+    store: SettingsStore,
     open: (Screen) -> Unit,
 ) {
-    val statuses by LocalContext.current.sonara.engine.statuses.collectAsStateWithLifecycle()
-
-    ScreenScaffold("Sonara", onBack = null) {
+    val tuning = settings.tuning(output)
+    ScreenScaffold("Sonara", onBack = null, hero = true, actions = { TextButton({ open(Screen.SETTINGS) }) { Text("Settings") } }) {
         if (!permissions.allGranted) {
             Card(
                 onClick = { open(Screen.SETUP) },
@@ -54,63 +60,157 @@ fun HomeScreen(
                 }
             }
         }
+        MasterCard(settings, store::update, open)
+        if (settings.perOutput && output != null) {
+            Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
+        }
+        PresetCard(settings, tuning, store)
+        if (settings.uiMode == UiMode.ADVANCED) AdvancedContent(tuning, store) else SimpleContent(tuning, store)
+    }
+}
 
-        SectionCard("Effects") {
-            SwitchRow("Sonara", if (settings.enabled) "On" else "Off", settings.enabled) { on ->
-                update { it.copy(enabled = on, bypassed = false) }
+@Composable
+private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> Unit, open: (Screen) -> Unit) {
+    val statuses by LocalContext.current.sonara.engine.statuses.collectAsStateWithLifecycle()
+    SectionCard("Effects", SonaraIcons.Effects) {
+        val detail = when {
+            !settings.enabled -> "Off"
+            settings.bypassed -> "Bypassed"
+            else -> "On"
+        }
+        SwitchRow("Sonara", detail, settings.enabled) { on -> update { it.copy(enabled = on, bypassed = false) } }
+        if (settings.enabled && !settings.bypassed) {
+            if (statuses.isEmpty()) {
+                Text(
+                    when {
+                        settings.mode == Mode.LEGACY -> "Nothing attached yet."
+                        settings.selectedApps.isEmpty() -> "Add an app to hear effects."
+                        else -> "Nothing attached yet. Start playback in an app you added; some apps need a restart."
+                    },
+                )
+            } else {
+                StatusList(statuses)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (settings.mode == Mode.NON_LEGACY) {
+                Button({ open(Screen.APPS) }) { Text("Apps (${settings.selectedApps.size})") }
             }
             if (settings.enabled) {
                 OutlinedButton({ update { it.copy(bypassed = !it.bypassed) } }) {
-                    Text(if (settings.bypassed) "Resume effects" else "Bypass for now")
+                    Text(if (settings.bypassed) "Resume" else "Bypass")
                 }
-            }
-        }
-
-        SectionCard("Mode") {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                Mode.entries.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = settings.mode == mode,
-                        onClick = { update { it.copy(mode = mode) } },
-                        shape = SegmentedButtonDefaults.itemShape(index, Mode.entries.size),
-                    ) { Text(if (mode == Mode.LEGACY) "Legacy" else "Non-Legacy") }
-                }
-            }
-            if (settings.mode == Mode.LEGACY) {
-                Text("One effect on all audio. Android has deprecated this and some phones ignore it.")
-            } else {
-                Text("Separate effects, only for the apps you add.")
-                Button({ open(Screen.APPS) }) { Text("Choose apps (${settings.selectedApps.size})") }
-            }
-        }
-
-        SectionCard("Sound check") {
-            SwitchRow(
-                "Muffle test", "Cuts the treble so you can hear whether effects reach your audio",
-                settings.muffleTest,
-            ) { on -> update { it.copy(muffleTest = on) } }
-            Text("Preamp: ${String.format(LocalConfiguration.current.locales[0], "%.1f", settings.preampDb)} dB")
-            Slider(
-                value = settings.preampDb,
-                onValueChange = { db -> update { it.copy(preampDb = (db * 2).roundToInt() / 2f) } },
-                valueRange = ToneShape.MIN_PREAMP_DB..0f,
-                modifier = Modifier.semantics { contentDescription = "Preamp in decibels" },
-            )
-        }
-
-        SectionCard("What is attached") {
-            when {
-                !settings.enabled -> Text("Nothing. Effects are off.")
-                settings.bypassed -> Text("Nothing. Effects are bypassed.")
-                statuses.isEmpty() && settings.mode == Mode.NON_LEGACY ->
-                    Text("Nothing yet. Start playback in an app you added; some apps need a restart.")
-                statuses.isEmpty() -> Text("Nothing yet.")
-                else -> StatusList(statuses)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ open(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
-                OutlinedButton({ open(Screen.SETUP) }) { Text("Permissions") }
             }
         }
     }
+}
+
+/** Runs [action] now, or after asking when it would replace edits made in Advanced. */
+@Composable
+private fun rememberEditGuard(tuning: Tuning): (action: () -> Unit) -> Unit {
+    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
+    waiting?.let { action ->
+        ConfirmDialog(
+            "Replace your custom sound?",
+            "This replaces the changes you made in Advanced. You can undo it, or save them as a preset first.",
+            "Replace", { waiting = null }, action,
+        )
+    }
+    return { action -> if (tuning.custom == null) action() else waiting = action }
+}
+
+@Composable
+private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore) {
+    val guard = rememberEditGuard(tuning)
+    val canUndo by store.canUndo.collectAsStateWithLifecycle()
+    var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Preset?>(null) }
+    val current = settings.presets.find { it.name == tuning.presetName }.takeIf { tuning.custom == null }
+
+    SectionCard(if (tuning.custom != null) "Preset: Custom" else "Preset: ${tuning.presetName}", SonaraIcons.Presets) {
+        ChoiceRow(settings.presets, current, { it.name }) { preset ->
+            guard { store.tune("preset") { Tuning(preset) } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(store::undo, enabled = canUndo) { Text("Undo") }
+            TextButton({ guard { store.tune("reset") { Tuning() } } }, enabled = tuning != Tuning()) { Text("Reset") }
+            TextButton({ saving = true }) { Text("Save") }
+            if (current in settings.userPresets) TextButton({ deleting = current }) { Text("Delete") }
+        }
+    }
+    if (saving) {
+        SavePresetDialog(settings, { saving = false }) { name ->
+            val preset = Preset(name, tuning.profile)
+            store.update { it.savePreset(preset) }
+            store.tune("preset") { Tuning(preset) }
+            saving = false
+        }
+    }
+    deleting?.let { preset ->
+        ConfirmDialog(
+            "Delete ${preset.name}?", "The sound playing now stays the same. Apps using this preset go back to the main sound.",
+            "Delete", { deleting = null },
+        ) { store.update { it.deletePreset(preset.name) } }
+    }
+}
+
+@Composable
+private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
+    val guard = rememberEditGuard(tuning)
+    SectionCard("Sound", SonaraIcons.Sliders) {
+        if (tuning.custom != null) {
+            Text("You have a custom sound from Advanced. Moving a slider asks first, then goes back to ${tuning.presetName} with these sliders.")
+        }
+        val sliders = tuning.sliders
+
+        @Composable
+        fun slider(label: String, icon: ImageVector, detail: String, value: Int, change: Sliders.(Int) -> Sliders) {
+            ValueSlider(label, value.toFloat(), 0f..100f, "%", decimals = 0, icon = icon) { new ->
+                val amount = new.roundToInt()
+                guard { store.tune(label) { it.copy(sliders = it.sliders.change(amount), custom = null) } }
+            }
+            Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+        slider("Bass", SonaraIcons.Bass, "Deeper, fuller low end", sliders.bass) { copy(bass = it) }
+        slider("Clarity", SonaraIcons.Clarity, "More sparkle and detail", sliders.clarity) { copy(clarity = it) }
+        slider("Vocals", SonaraIcons.Vocals, "Brings voices forward", sliders.vocals) { copy(vocals = it) }
+        slider("Loudness", SonaraIcons.Loudness, "Makes quiet parts easier to hear", sliders.loudness) { copy(loudness = it) }
+        BoostWarning(tuning)
+    }
+}
+
+@Composable
+fun BoostWarning(tuning: Tuning) {
+    val boost = tuning.profile.boostDb
+    if (boost > BIG_BOOST_DB) {
+        Text(
+            "Big boost: up to ${formatted(boost, 1)} dB louder. Turn your volume down first to protect your hearing.",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun SavePresetDialog(settings: Settings, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val trimmed = name.trim()
+    val valid = Settings.isValidPresetName(trimmed)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save preset") },
+        text = {
+            OutlinedTextField(
+                name, { name = it }, label = { Text("Name") }, singleLine = true,
+                isError = trimmed.isNotEmpty() && !valid,
+                supportingText = {
+                    when {
+                        trimmed.isNotEmpty() && !valid -> Text("Use up to 40 characters, and not a built-in name.")
+                        settings.userPresets.any { it.name == trimmed } -> Text("This replaces your existing preset.")
+                    }
+                },
+            )
+        },
+        confirmButton = { TextButton({ onSave(trimmed) }, enabled = valid) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

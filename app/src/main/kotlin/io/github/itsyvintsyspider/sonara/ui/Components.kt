@@ -1,30 +1,64 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.round
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,17 +66,24 @@ fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)?,
     scrolls: Boolean = true,
+    hero: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title) },
-                navigationIcon = { if (onBack != null) TextButton(onBack) { Text("Back") } },
-                scrollBehavior = behavior,
-            )
+            if (hero) {
+                HeroTopBar(title, behavior, actions)
+            } else {
+                LargeTopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = { if (onBack != null) TextButton(onBack) { Text("Back") } },
+                    actions = actions,
+                    scrollBehavior = behavior,
+                )
+            }
         },
     ) { padding ->
         Column(
@@ -58,27 +99,197 @@ fun ScreenScaffold(
     }
 }
 
+private val HERO_HEIGHT = 176.dp
+private val HERO_COLLAPSED_HEIGHT = 64.dp
+private val HERO_TEXT = 72.dp
+private const val HERO_COLLAPSED_SCALE = 0.36f
+
+/** Oversized title that shrinks into a normal bar as the page scrolls. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions: @Composable RowScope.() -> Unit) {
+    val density = LocalDensity.current
+    val state = behavior.state
+    val limit = with(density) { (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT).toPx() }
+    SideEffect { if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit }
+    val collapsed = (state.heightOffset / limit).coerceIn(0f, 1f)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(lerp(colors.surface, colors.surfaceContainer, collapsed))
+            .statusBarsPadding()
+            .height(HERO_HEIGHT + (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT) * collapsed),
+    ) {
+        Text(
+            title,
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 14.dp)
+                .graphicsLayer {
+                    val scale = 1 + (HERO_COLLAPSED_SCALE - 1) * collapsed
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 1f)
+                }
+                .semantics { heading() },
+            color = colors.primary,
+            // Sized in dp: it is already far larger than any text setting, and must fit one line.
+            fontSize = with(density) { HERO_TEXT.toSp() },
+            lineHeight = with(density) { HERO_TEXT.toSp() },
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Row(
+            Modifier.align(Alignment.TopEnd).height(HERO_COLLAPSED_HEIGHT).padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
+    }
+}
+
+@Composable
+private fun IconLabel(icon: ImageVector?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
+
+@Composable
+fun SectionCard(title: String, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            IconLabel(icon) { Text(title, style = MaterialTheme.typography.titleMedium) }
             content()
         }
     }
 }
 
 @Composable
-fun SwitchRow(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    label: String,
+    detail: String?,
+    checked: Boolean,
+    leading: (@Composable () -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodyMedium)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(checked, onCheckedChange = null)
     }
+}
+
+/** One-of-many choice that scrolls sideways instead of squeezing. */
+@Composable
+fun <T> ChoiceRow(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
+        }
+    }
+}
+
+@Composable
+fun formatted(value: Float, decimals: Int): String =
+    String.format(LocalConfiguration.current.locales[0], "%.${decimals}f", value)
+
+/** Slider whose value can also be typed: tap the number. [logarithmic] suits frequencies and times. */
+@Composable
+fun ValueSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    decimals: Int = 1,
+    logarithmic: Boolean = false,
+    icon: ImageVector? = null,
+    onChange: (Float) -> Unit,
+) {
+    var typing by remember { mutableStateOf(false) }
+    val text = "${formatted(value, decimals)}$unit"
+    fun rounded(v: Float): Float {
+        val scale = 10.0.pow(decimals)
+        return (round(v * scale) / scale).toFloat().coerceIn(range)
+    }
+    val span = ln(range.endInclusive / range.start.coerceAtLeast(1e-6f))
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconLabel(icon, Modifier.weight(1f)) { Text(label) }
+            TextButton({ typing = true }, Modifier.semantics { contentDescription = "$label, $text, type a value" }) {
+                Text(text)
+            }
+        }
+        Slider(
+            value = if (logarithmic) ln(value / range.start) / span else value,
+            onValueChange = { onChange(rounded(if (logarithmic) range.start * exp(it * span) else it)) },
+            valueRange = if (logarithmic) 0f..1f else range,
+            modifier = Modifier.semantics {
+                contentDescription = label
+                stateDescription = text
+            },
+        )
+    }
+    if (typing) {
+        NumberDialog(label, formatted(value, decimals), range, unit, { typing = false }) {
+            onChange(rounded(it))
+            typing = false
+        }
+    }
+}
+
+@Composable
+private fun NumberDialog(
+    label: String,
+    initial: String,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Float) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val number = text.trim().replace(',', '.').replace('\u2212', '-').toFloatOrNull()?.takeIf { it in range }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(label) },
+        text = {
+            OutlinedTextField(
+                text, { text = it },
+                singleLine = true,
+                isError = number == null,
+                supportingText = { Text("${formatted(range.start, 1)} to ${formatted(range.endInclusive, 1)}$unit") },
+                keyboardOptions = KeyboardOptions(
+                    // Many number keyboards have no minus key.
+                    keyboardType = if (range.start < 0) KeyboardType.Text else KeyboardType.Decimal,
+                ),
+            )
+        },
+        confirmButton = { TextButton({ number?.let(onConfirm) }, enabled = number != null) { Text("Set") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton({
+                onDismiss()
+                onConfirm()
+            }) { Text(confirm) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

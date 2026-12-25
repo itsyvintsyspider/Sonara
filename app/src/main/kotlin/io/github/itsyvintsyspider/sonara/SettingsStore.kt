@@ -1,50 +1,80 @@
 package io.github.itsyvintsyspider.sonara
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.edit
 import io.github.itsyvintsyspider.sonara.core.Mode
+import io.github.itsyvintsyspider.sonara.core.Settings
+import io.github.itsyvintsyspider.sonara.core.Tuning
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class Settings(
-    val enabled: Boolean = false,
-    val bypassed: Boolean = false,
-    val mode: Mode = Mode.LEGACY,
-    val selectedApps: Set<String> = emptySet(),
-    val preampDb: Float = 0f,
-    val muffleTest: Boolean = false,
-    val setupDone: Boolean = false,
-)
+class SettingsStore(context: Context, private val output: StateFlow<String?>) {
+    private class Undo(val key: String, val tuning: Tuning)
 
-class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(load())
     val flow: StateFlow<Settings> = state.asStateFlow()
+
+    private val undoStack = ArrayDeque<Undo>()
+    private var lastControl: String? = null
+    private var lastTuneAt = 0L
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
 
     @Synchronized
     fun update(change: (Settings) -> Settings) {
         val next = change(state.value)
         if (next == state.value) return
-        prefs.edit {
-            putBoolean("enabled", next.enabled)
-            putBoolean("bypassed", next.bypassed)
-            putString("mode", next.mode.name)
-            putStringSet("selectedApps", next.selectedApps)
-            putFloat("preampDb", next.preampDb)
-            putBoolean("muffleTest", next.muffleTest)
-            putBoolean("setupDone", next.setupDone)
-        }
+        prefs.edit { putString(KEY, next.toJson()) }
         state.value = next
     }
 
-    private fun load() = Settings(
-        enabled = prefs.getBoolean("enabled", false),
-        bypassed = prefs.getBoolean("bypassed", false),
-        mode = Mode.entries.find { it.name == prefs.getString("mode", null) } ?: Mode.LEGACY,
-        selectedApps = prefs.getStringSet("selectedApps", null)?.toSet().orEmpty(),
-        preampDb = prefs.getFloat("preampDb", 0f),
-        muffleTest = prefs.getBoolean("muffleTest", false),
-        setupDone = prefs.getBoolean("setupDone", false),
-    )
+    /**
+     * Changes the sound for the current output and remembers the old one for undo. Quick repeats from the
+     * same [control], such as dragging a slider, count as one step.
+     */
+    @Synchronized
+    fun tune(control: String, change: (Tuning) -> Tuning) {
+        val settings = state.value
+        val key = settings.tuningKey(output.value)
+        val before = settings.tuning(output.value)
+        val after = change(before)
+        if (after == before) return
+        val now = SystemClock.elapsedRealtime()
+        if (control != lastControl || now - lastTuneAt > SAME_STEP_MS || undoStack.lastOrNull()?.key != key) {
+            undoStack.addLast(Undo(key, before))
+            if (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+            _canUndo.value = true
+        }
+        lastControl = control
+        lastTuneAt = now
+        update { it.copy(tunings = it.tunings + (key to after)) }
+    }
+
+    @Synchronized
+    fun undo() {
+        val step = undoStack.removeLastOrNull() ?: return
+        _canUndo.value = undoStack.isNotEmpty()
+        lastControl = null
+        update { it.copy(tunings = it.tunings + (step.key to step.tuning)) }
+    }
+
+    private fun load(): Settings {
+        prefs.getString(KEY, null)?.let { return Settings.fromJson(it) ?: Settings() }
+        // Version 0.1.0 stored separate values.
+        return Settings(
+            enabled = prefs.getBoolean("enabled", false),
+            mode = Mode.entries.find { it.name == prefs.getString("mode", null) } ?: Mode.LEGACY,
+            selectedApps = prefs.getStringSet("selectedApps", null)?.toSet().orEmpty(),
+            setupDone = prefs.getBoolean("setupDone", false),
+        )
+    }
+
+    private companion object {
+        const val KEY = "json"
+        const val SAME_STEP_MS = 1000L
+        const val MAX_UNDO = 50
+    }
 }

@@ -2,11 +2,14 @@ package io.github.itsyvintsyspider.sonara.engine
 
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
+import android.os.SystemClock
 import io.github.itsyvintsyspider.sonara.core.AttachState
+import io.github.itsyvintsyspider.sonara.core.CompressorParams
+import io.github.itsyvintsyspider.sonara.core.EffectParams
 import io.github.itsyvintsyspider.sonara.core.EffectStatus
 import io.github.itsyvintsyspider.sonara.core.GLOBAL_SESSION
+import io.github.itsyvintsyspider.sonara.core.LimiterParams
 import io.github.itsyvintsyspider.sonara.core.Target
-import io.github.itsyvintsyspider.sonara.core.ToneShape
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -21,8 +24,12 @@ import kotlinx.coroutines.sync.withLock
 /** Owns every AudioEffect in the app: creation, gain ramps, failures, release and status. */
 class EffectEngine {
     private class Attached(val target: Target, val effect: DynamicsProcessing) {
-        /** What the effect is playing right now; lags the requested shape during a ramp. */
-        var shape = ToneShape.FLAT
+        /** What the effect is playing right now; lags the requested settings during a ramp. */
+        var params = EffectParams.NEUTRAL
+
+        /** Another app had control and may have changed anything, so every value must be sent again. */
+        @Volatile
+        var stale = false
     }
 
     private val mutex = Mutex()
@@ -40,18 +47,19 @@ class EffectEngine {
     val controlChanges: StateFlow<Int> = _controlChanges.asStateFlow()
 
     /** Cancelling mid-ramp is safe: the next call continues from wherever the gains are. */
-    suspend fun apply(targets: List<Target>, shape: ToneShape) = mutex.withLock {
+    suspend fun apply(wanted: Map<Target, EffectParams>) = mutex.withLock {
+        val targets = wanted.keys
         require(targets.size <= 1 || targets.none { it.sessionId == GLOBAL_SESSION }) {
             "Global and per-session effects must not overlap"
         }
         val leaving = attached.values.filter { it.target !in targets }
-        ramp(leaving, ToneShape.FLAT)
+        ramp(leaving.associateWith { EffectParams.NEUTRAL })
         leaving.forEach(::release)
 
         attached.values.toList().forEach(::dropIfDead)
         val failures = targets.filter { it.sessionId !in attached }.mapNotNull(::attach)
         val current = attached.values.toList()
-        ramp(current, shape)
+        ramp(current.associateWith { wanted.getValue(it.target) })
 
         _statuses.value = (attached.values.map(::check) + failures +
             current.filter { it.target.sessionId !in attached }
@@ -68,10 +76,11 @@ class EffectEngine {
         var effect: DynamicsProcessing? = null
         return try {
             effect = DynamicsProcessing(PRIORITY, target.sessionId, config())
-            effect.setControlStatusListener { _, granted -> onControlChanged(target, granted) }
+            val item = Attached(target, effect)
+            effect.setControlStatusListener { _, granted -> onControlChanged(item, granted) }
             val result = effect.setEnabled(true)
             check(result == AudioEffect.SUCCESS) { "enable returned $result" }
-            attached[target.sessionId] = Attached(target, effect)
+            attached[target.sessionId] = item
             log("Attached to session ${target.sessionId} using ${provider(effect)}")
             null
         } catch (e: RuntimeException) {
@@ -104,37 +113,64 @@ class EffectEngine {
 
     private fun dropIfDead(item: Attached) = guarded(item) { item.effect.getInputGainByChannelIndex(0) }
 
-    private suspend fun ramp(items: List<Attached>, target: ToneShape) {
-        val moving = items.filter { it.shape != target }.associateWith { it.shape }
+    /** Timed by the clock, because sending 127 bands takes a while on some phones. */
+    private suspend fun ramp(goals: Map<Attached, EffectParams>) {
+        val moving = goals.filter { (item, goal) -> item.stale || item.params != goal }
+            .map { (item, goal) -> Triple(item, item.params, goal) }
         if (moving.isEmpty()) return
-        for (step in 1..RAMP_STEPS) {
-            moving.forEach { (item, start) ->
+        val began = SystemClock.elapsedRealtime()
+        var fraction = 0f
+        while (fraction < 1f) {
+            // The minimum keeps sound moving while a slider drag keeps restarting the ramp.
+            fraction = ((SystemClock.elapsedRealtime() - began) / RAMP_MS)
+                .coerceIn(minOf(fraction + MIN_STEP, 1f), minOf(fraction + MAX_STEP, 1f))
+            moving.forEach { (item, start, goal) ->
                 if (attached[item.target.sessionId] === item) {
-                    guarded(item) { write(item, start.towards(target, step / RAMP_STEPS.toFloat())) }
+                    guarded(item) { write(item, start.towards(goal, fraction)) }
                 }
             }
-            if (step < RAMP_STEPS) delay(RAMP_STEP_MS)
+            if (fraction < 1f) delay(RAMP_PAUSE_MS)
         }
     }
 
-    private fun write(item: Attached, shape: ToneShape) {
-        if (shape.preampDb != item.shape.preampDb) item.effect.setInputGainAllChannelsTo(shape.preampDb)
-        shape.bandGainsDb.forEachIndexed { band, gain ->
-            if (gain != item.shape.bandGainsDb[band]) {
-                item.effect.setPreEqBandAllChannelsTo(band, eqBand(band, gain))
-            }
+    private fun write(item: Attached, next: EffectParams) {
+        val effect = item.effect
+        if (!effect.hasControl()) {
+            item.stale = true
+            return
         }
-        item.shape = shape
+        val all = item.stale
+        item.stale = false
+        val last = item.params
+        val channels = effect.channelCount
+        for (index in 0 until channels) {
+            val from = last.channel(index, channels)
+            val to = next.channel(index, channels)
+            // Turn gain down before raising bands, and up only after lowering them.
+            val gainFirst = to.gainDb < from.gainDb
+            val gainChanged = all || to.gainDb != from.gainDb
+            if (gainChanged && gainFirst) effect.setInputGainbyChannel(index, to.gainDb)
+            to.bandsDb.forEachIndexed { band, gain ->
+                if (all || gain != from.bandsDb[band]) effect.setPreEqBandByChannelIndex(index, band, eqBand(band, gain))
+            }
+            if (gainChanged && !gainFirst) effect.setInputGainbyChannel(index, to.gainDb)
+        }
+        if (all || next.limiter != last.limiter) effect.setLimiterAllChannelsTo(limiter(next.limiter))
+        if (all || next.compressor != last.compressor) effect.setMbcBandAllChannelsTo(0, compressor(next.compressor))
+        item.params = next
     }
 
     /** Reads the settings back, because some devices accept an effect and then ignore it. */
     private fun check(item: Attached): EffectStatus = try {
         val effect = item.effect
-        val kept = effect.enabled &&
-            abs(effect.getInputGainByChannelIndex(0) - item.shape.preampDb) < 0.1f &&
-            item.shape.bandGainsDb.indices.all { band ->
-                abs(effect.getPreEqBandByChannelIndex(0, band).gain - item.shape.bandGainsDb[band]) < 0.1f
-            }
+        val channels = effect.channelCount
+        val kept = effect.enabled && (0 until channels).all { index ->
+            val sent = item.params.channel(index, channels)
+            abs(effect.getInputGainByChannelIndex(index) - sent.gainDb) < 0.1f &&
+                sent.bandsDb.indices.step(BANDS_BETWEEN_CHECKS).all { band ->
+                    abs(effect.getPreEqBandByChannelIndex(index, band).gain - sent.bandsDb[band]) < 0.1f
+                }
+        }
         val state = when {
             !effect.hasControl() -> AttachState.NO_CONTROL
             !kept -> AttachState.NOT_CONFIRMED
@@ -145,25 +181,39 @@ class EffectEngine {
         EffectStatus(item.target, AttachState.FAILED, describe(e))
     }
 
-    private fun onControlChanged(target: Target, granted: Boolean) {
-        log("Session ${target.sessionId}: control ${if (granted) "regained" else "lost to another app"}")
+    private fun onControlChanged(item: Attached, granted: Boolean) {
+        item.stale = true
+        log("Session ${item.target.sessionId}: control ${if (granted) "regained" else "lost to another app"}")
         _controlChanges.update { it + 1 }
     }
 
     private fun config(): DynamicsProcessing.Config {
-        val bands = ToneShape.BAND_EDGES_HZ.size
-        val eq = DynamicsProcessing.Eq(true, true, bands)
-        repeat(bands) { eq.setBand(it, eqBand(it, 0f)) }
+        val neutral = EffectParams.NEUTRAL
+        val eq = DynamicsProcessing.Eq(true, true, EffectParams.BAND_COUNT)
+        repeat(EffectParams.BAND_COUNT) { eq.setBand(it, eqBand(it, 0f)) }
+        val compressor = DynamicsProcessing.Mbc(true, true, 1).apply { setBand(0, compressor(neutral.compressor)) }
         return DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, bands, false, 0, false, 0, true,
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
+            true, EffectParams.BAND_COUNT, true, 1, false, 0, true,
         )
+            .setPreferredFrameDuration(EffectParams.FRAME_MS)
             .setPreEqAllChannelsTo(eq)
-            .setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
+            .setMbcAllChannelsTo(compressor)
+            .setLimiterAllChannelsTo(limiter(neutral.limiter))
             .build()
     }
 
     private fun eqBand(band: Int, gainDb: Float) =
-        DynamicsProcessing.EqBand(true, ToneShape.BAND_EDGES_HZ[band], gainDb)
+        DynamicsProcessing.EqBand(true, EffectParams.BAND_EDGES_HZ[band], gainDb)
+
+    /** One band across the whole range, with the noise gate out of reach. */
+    private fun compressor(p: CompressorParams) = DynamicsProcessing.MbcBand(
+        true, FULL_RANGE_HZ, p.attackMs, p.releaseMs, p.ratio, p.thresholdDb, p.kneeDb, -200f, 1f, 0f, p.gainDb,
+    )
+
+    /** All channels share link group 0, so limiting does not shift the stereo image. */
+    private fun limiter(p: LimiterParams) =
+        DynamicsProcessing.Limiter(true, true, 0, p.attackMs, p.releaseMs, p.ratio, p.thresholdDb, p.gainDb)
 
     private fun log(message: String) {
         val time = LocalTime.now().truncatedTo(ChronoUnit.SECONDS)
@@ -181,8 +231,12 @@ class EffectEngine {
 
     companion object {
         private const val PRIORITY = 100
-        private const val RAMP_STEPS = 12
-        private const val RAMP_STEP_MS = 25L
+        private const val RAMP_MS = 300f
+        private const val RAMP_PAUSE_MS = 15L
+        private const val MIN_STEP = 0.04f
+        private const val MAX_STEP = 0.2f
+        private const val BANDS_BETWEEN_CHECKS = 14
+        private const val FULL_RANGE_HZ = 24000f
         private const val MAX_EVENTS = 50
 
         fun isSupported(): Boolean = runCatching {

@@ -17,14 +17,20 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.itsyvintsyspider.sonara.R
+import io.github.itsyvintsyspider.sonara.core.AttachState
 import io.github.itsyvintsyspider.sonara.core.DumpsysAudioParser
+import io.github.itsyvintsyspider.sonara.core.EffectStatus
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.SessionTracker
-import io.github.itsyvintsyspider.sonara.core.ToneShape
+import io.github.itsyvintsyspider.sonara.core.Settings
+import io.github.itsyvintsyspider.sonara.core.StatusSummary
 import io.github.itsyvintsyspider.sonara.core.planTargets
+import io.github.itsyvintsyspider.sonara.core.statusSummary
+import io.github.itsyvintsyspider.sonara.core.toParams
 import io.github.itsyvintsyspider.sonara.setup.hasDump
 import io.github.itsyvintsyspider.sonara.sonara
 import io.github.itsyvintsyspider.sonara.ui.MainActivity
+import io.github.itsyvintsyspider.sonara.ui.appLabel
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +41,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -62,6 +70,7 @@ class SonaraService : Service() {
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            sonara.output.refresh()
             playbackTick.update { it + 1 }
             dumpRequests.trySend(Unit)
         }
@@ -75,7 +84,7 @@ class SonaraService : Service() {
             NotificationChannel(CHANNEL, "Effects status", NotificationManager.IMPORTANCE_LOW),
         )
         ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification(sonara.settings.flow.value.bypassed),
+            this, NOTIFICATION_ID, notification(summary(sonara.settings.flow.value, emptyList())),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         // Other apps send these broadcasts, so the receiver has to be exported.
@@ -92,17 +101,27 @@ class SonaraService : Service() {
         val settings = sonara.settings.flow
         // playbackTick re-applies on playback changes, which recovers effects lost to an audio server restart.
         scope.launch {
-            combine(settings, tracker, playbackTick, sonara.engine.controlChanges) { s, t, _, _ -> s to t }.collectLatest { (s, t) ->
-                sonara.engine.apply(
-                    planTargets(s.enabled && !s.bypassed, s.mode, s.selectedApps, t.known),
-                    ToneShape.of(s.preampDb, s.muffleTest),
-                )
+            combine(
+                settings, tracker, sonara.output.current, playbackTick, sonara.engine.controlChanges,
+            ) { s, t, output, _, _ -> Triple(s, t, output) }.collectLatest { (s, t, output) ->
+                val targets = planTargets(s.enabled && !s.bypassed, s.mode, s.selectedApps, t.known)
+                val wanted = targets.associateWith { s.profileFor(output, it.packageName).toParams(s.muffleTest) }
+                sonara.engine.apply(wanted)
+                // After an update or crash, Android refuses new effects until it has cleared the old process's one.
+                for (wait in RETRY_WAITS_MS) {
+                    if (sonara.engine.statuses.value.none { it.state == AttachState.FAILED }) break
+                    delay(wait)
+                    sonara.engine.apply(wanted)
+                }
                 if (!s.enabled) stopSelf()
             }
         }
         scope.launch {
-            settings.distinctUntilChangedBy { it.bypassed }.collect {
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(it.bypassed))
+            // When switched off, the service is about to stop and take the notification with it.
+            combine(settings, sonara.engine.statuses, sonara.output.current) { s, statuses, _ ->
+                if (s.enabled) summary(s, statuses) else null
+            }.filterNotNull().distinctUntilChanged().collect {
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(it))
             }
         }
         scope.launch {
@@ -119,7 +138,10 @@ class SonaraService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_TOGGLE_BYPASS) sonara.settings.update { it.copy(bypassed = !it.bypassed) }
+        when (intent?.action) {
+            ACTION_TOGGLE_BYPASS -> sonara.settings.update { it.copy(bypassed = !it.bypassed) }
+            ACTION_TURN_OFF -> sonara.settings.update { it.copy(enabled = false, bypassed = false) }
+        }
         return START_STICKY
     }
 
@@ -148,20 +170,31 @@ class SonaraService : Service() {
         }.toMap()
     }.getOrNull()
 
-    private fun notification(bypassed: Boolean): Notification {
+    private fun summary(settings: Settings, statuses: List<EffectStatus>) =
+        statusSummary(settings, sonara.output.current.value, statuses, ::appLabel)
+
+    private fun action(name: String) = PendingIntent.getService(
+        this, 0, Intent(this, SonaraService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun notification(summary: StatusSummary): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val toggle = PendingIntent.getService(
-            this, 0, Intent(this, SonaraService::class.java).setAction(ACTION_TOGGLE_BYPASS),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val bypassed = sonara.settings.flow.value.bypassed
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_sonara)
-            .setContentTitle(if (bypassed) "Effects bypassed" else "Effects on")
+            .setContentTitle(summary.title)
+            .setContentText(summary.text)
+            .setStyle(
+                summary.lines.takeIf { it.isNotEmpty() }
+                    ?.fold(NotificationCompat.InboxStyle()) { style, line -> style.addLine(line) },
+            )
+            .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(0, if (bypassed) "Resume" else "Bypass", toggle)
+            .addAction(0, if (bypassed) "Resume" else "Bypass", action(ACTION_TOGGLE_BYPASS))
+            .addAction(0, "Turn off", action(ACTION_TURN_OFF))
             .build()
     }
 
@@ -169,7 +202,9 @@ class SonaraService : Service() {
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_TOGGLE_BYPASS = "io.github.itsyvintsyspider.sonara.TOGGLE_BYPASS"
+        private const val ACTION_TURN_OFF = "io.github.itsyvintsyspider.sonara.TURN_OFF"
         private const val DUMP_INTERVAL_MS = 500L
+        private val RETRY_WAITS_MS = listOf(500L, 1000L, 2000L, 4000L, 8000L, 15000L)
 
         fun start(context: Context) =
             ContextCompat.startForegroundService(context, Intent(context, SonaraService::class.java))
