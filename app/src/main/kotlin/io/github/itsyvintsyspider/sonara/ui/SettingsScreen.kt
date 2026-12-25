@@ -1,7 +1,5 @@
 package io.github.itsyvintsyspider.sonara.ui
 
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.UiMode
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun ChooseViewScreen(onChoose: (UiMode) -> Unit) {
@@ -101,7 +97,7 @@ private fun BackupCard(settings: Settings, update: ((Settings) -> Settings) -> U
     }
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            pending = context.read(uri)?.takeIf(Settings::isBackup)?.let(Settings::fromJson)
+            pending = context.readBytes(uri, MAX_BACKUP_BYTES)?.decodeToString()?.takeIf(Settings::isBackup)?.let(Settings::fromJson)
             message = if (pending == null) "That is not a Sonara backup." else null
         }
     }
@@ -124,15 +120,4 @@ private fun BackupCard(settings: Settings, update: ((Settings) -> Settings) -> U
     }
 }
 
-private const val MAX_BACKUP_BYTES = 1_000_000
-
-private suspend fun Context.write(uri: Uri, text: String) = withContext(Dispatchers.IO) {
-    runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
-}
-
-private suspend fun Context.read(uri: Uri): String? = withContext(Dispatchers.IO) {
-    runCatching {
-        contentResolver.openInputStream(uri)!!.use { it.readNBytes(MAX_BACKUP_BYTES + 1) }
-            .takeIf { it.size <= MAX_BACKUP_BYTES }?.decodeToString()
-    }.getOrNull()
-}
+private const val MAX_BACKUP_BYTES = 8_000_000

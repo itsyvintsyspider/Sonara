@@ -26,6 +26,9 @@ object SonaraIcons {
 
     val Settings = icon("M4 7H12M18 7H20M4 17H6M12 17H20M15 4.5A2.5 2.5 0 1 0 15 9.5A2.5 2.5 0 1 0 15 4.5M9 14.5A2.5 2.5 0 1 0 9 19.5A2.5 2.5 0 1 0 9 14.5")
     val Back = icon("M20 12H4M10 6L4 12L10 18", mirrored = true)
+    val Undo = icon("M8 5L4 9L8 13M4 9H15A5 5 0 0 1 15 19H9")
+    val Reset = icon("M9 19L4 14L13 5L20 12L13 19ZM8.5 9.5L15.5 16.5M9 19H20")
+    val Save = icon("M4 4H16L20 8V20H4ZM8 4V9H15V4M8 20V14H16V20")
     val Collapse = icon("M6 15L12 9L18 15")
     val Theme = icon("M20 14A8.5 8.5 0 1 1 10 4A7 7 0 0 0 20 14")
     val Palette = icon("M12 3C8 8 6 11 6 14.5A6 6 0 0 0 18 14.5C18 11 16 8 12 3")

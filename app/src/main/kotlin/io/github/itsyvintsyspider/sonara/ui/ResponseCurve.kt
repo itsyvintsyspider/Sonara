@@ -49,9 +49,9 @@ fun ResponseCurve(profile: AudioProfile, selected: Int, onSelect: (Int) -> Unit,
     val filters by rememberUpdatedState(profile.filters)
     val select by rememberUpdatedState(onSelect)
     val move by rememberUpdatedState(onMove)
-    val curves = remember(profile.graphicDb, profile.filters) {
+    val curves = remember(profile.graphicDb, profile.filters, profile.imports) {
         val curve = EqCurve(profile)
-        val sides = if (profile.filters.any { it.side != Side.BOTH }) listOf(Side.LEFT, Side.RIGHT) else listOf(Side.LEFT)
+        val sides = if (profile.filters.any { it.side != Side.BOTH } || profile.imports.any { it.left != it.right }) listOf(Side.LEFT, Side.RIGHT) else listOf(Side.LEFT)
         sides.map { side -> List(POINTS + 1) { curve.db(hzAt(it.toFloat(), POINTS.toFloat()).toDouble(), side).toFloat() } }
     }
     val colors = MaterialTheme.colorScheme

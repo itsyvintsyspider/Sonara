@@ -71,6 +71,8 @@ data class AudioProfile(
     val filters: List<EqFilter> = emptyList(),
     val compressor: Compressor = Compressor(),
     val limiter: Limiter = Limiter(),
+    /** At most one of each kind. */
+    val imports: List<ImportedCurve> = emptyList(),
 ) {
     fun sanitized() = AudioProfile(
         preampDb.within(PREAMP_DB, 0f),
@@ -80,6 +82,7 @@ data class AudioProfile(
         filters.take(MAX_FILTERS).map { it.sanitized() },
         compressor.sanitized(),
         limiter.sanitized(),
+        imports.mapNotNull { it.sanitized() }.distinctBy { it.kind },
     )
 
     companion object {

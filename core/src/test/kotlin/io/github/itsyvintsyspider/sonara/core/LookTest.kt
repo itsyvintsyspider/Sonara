@@ -38,10 +38,17 @@ class LookTest {
     }
 
     @Test
-    fun `dot matrix starts in black and white and leaves a chosen colour alone afterwards`() {
-        val dots = Look().withStyle(LookStyle.DOT_MATRIX)
+    fun `nothing style starts in black and white and leaves a chosen colour alone afterwards`() {
+        val dots = Look().withStyle(LookStyle.NOTHING)
         assertEquals(Accent.MONO, dots.accent)
         assertEquals(Accent.WALLPAPER, dots.withStyle(LookStyle.EXPRESSIVE).accent)
         assertEquals(Accent.RED, dots.copy(accent = Accent.RED).withStyle(LookStyle.EXPRESSIVE).accent)
+    }
+
+    @Test
+    fun `the renamed style still reads settings saved under its old name`() {
+        val settings = Settings(look = Look(style = LookStyle.NOTHING))
+        assertTrue("DOT_MATRIX" in settings.toJson())
+        assertEquals(LookStyle.NOTHING, Settings.fromJson(settings.toJson())!!.look.style)
     }
 }

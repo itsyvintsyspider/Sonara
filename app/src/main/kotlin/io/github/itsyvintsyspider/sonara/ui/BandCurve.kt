@@ -32,7 +32,7 @@ private const val RANGE_DB = 15f
 /** Read-only shape of the sound, marked at the ten graphic EQ bands. */
 @Composable
 fun BandCurve(profile: AudioProfile) {
-    val target = remember(profile.graphicDb, profile.filters) { profile.bandResponse(STEPS) }
+    val target = remember(profile.graphicDb, profile.filters, profile.imports) { profile.bandResponse(STEPS) }
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }

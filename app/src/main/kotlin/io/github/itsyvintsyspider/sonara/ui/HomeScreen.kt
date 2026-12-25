@@ -2,6 +2,7 @@ package io.github.itsyvintsyspider.sonara.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,10 +18,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,6 +45,30 @@ import io.github.itsyvintsyspider.sonara.setup.PermissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 import kotlin.math.roundToInt
 
+class CardFolds(val settings: Settings, val store: SettingsStore)
+
+val LocalCardFolds = staticCompositionLocalOf<CardFolds> { error("Only available on the main page") }
+
+/** A main page card that can be minimised. Each view remembers its own state under [key]. */
+@Composable
+fun HomeCard(
+    title: String,
+    icon: ImageVector,
+    key: String = title,
+    foldedByDefault: Boolean = false,
+    pinned: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val folds = LocalCardFolds.current
+    val fullKey = "${folds.settings.uiMode}/$key"
+    CollapsibleCard(
+        title, icon,
+        collapsed = folds.settings.foldedCards[fullKey] ?: foldedByDefault,
+        onCollapse = { folded -> folds.store.update { it.copy(foldedCards = it.foldedCards + (fullKey to folded)) } },
+        pinned, content,
+    )
+}
+
 @Composable
 fun HomeScreen(
     settings: Settings,
@@ -49,7 +78,11 @@ fun HomeScreen(
     open: (Screen) -> Unit,
 ) {
     val tuning = settings.tuning(output)
-    ScreenScaffold("Sonara", onBack = null, hero = true, actions = { IconButton({ open(Screen.SETTINGS) }) { Icon(SonaraIcons.Settings, "Settings") } }) {
+    var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
+    ScreenScaffold("Sonara", onBack = null, hero = true, actions = {
+        SoundActions(settings, tuning, store)
+        IconButton({ open(Screen.SETTINGS) }) { Icon(SonaraIcons.Settings, "Settings") }
+    }) {
         if (!permissions.allGranted) {
             Card(
                 onClick = { open(Screen.SETUP) },
@@ -64,11 +97,19 @@ fun HomeScreen(
             }
         }
         MasterCard(settings, store::update, open)
-        if (settings.perOutput && output != null) {
-            Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
+        CompositionLocalProvider(LocalCardFolds provides CardFolds(settings, store)) {
+            // Always the second card, in both views.
+            ResponseCard(settings.uiMode == UiMode.ADVANCED, tuning, store, selectedFilter) { selectedFilter = it }
+            if (settings.perOutput && output != null) {
+                Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
+            }
+            PresetCard(settings, tuning, store)
+            if (settings.uiMode == UiMode.ADVANCED) {
+                AdvancedContent(tuning, store, selectedFilter) { selectedFilter = it }
+            } else {
+                SimpleContent(tuning, store)
+            }
         }
-        PresetCard(settings, tuning, store)
-        if (settings.uiMode == UiMode.ADVANCED) AdvancedContent(tuning, store) else SimpleContent(settings, tuning, store)
     }
 }
 
@@ -98,7 +139,7 @@ private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> U
                     },
                 )
             } else {
-                StatusList(statuses)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { StatusList(statuses, showActive = false) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,6 +150,23 @@ private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> U
                 OutlinedButton({ update { it.copy(bypassed = !it.bypassed) } }) {
                     Text(if (settings.bypassed) "Resume" else "Bypass")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResponseCard(advanced: Boolean, tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
+    val profile = tuning.profile
+    HomeCard("Response", SonaraIcons.Curve, pinned = { if (advanced) BoostWarning(tuning) }) {
+        if (advanced) {
+            ResponseCurve(profile, selected, onSelect) { index, filter ->
+                store.tune("drag $index") { it.edited { p -> p.withFilter(index, filter) } }
+            }
+        } else {
+            BandCurve(profile)
+            if (profile.compressor.enabled) {
+                Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -128,32 +186,15 @@ private fun rememberEditGuard(tuning: Tuning): (action: () -> Unit) -> Unit {
     return { action -> if (tuning.custom == null) action() else waiting = action }
 }
 
+/** Undo, reset and save, kept in the title bar so they are always in reach. */
 @Composable
-private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore) {
+private fun SoundActions(settings: Settings, tuning: Tuning, store: SettingsStore) {
     val guard = rememberEditGuard(tuning)
     val canUndo by store.canUndo.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Preset?>(null) }
-    val current = settings.presets.find { it.name == tuning.presetName }.takeIf { tuning.custom == null }
-
-    SectionCard(if (tuning.custom != null) "Preset: Custom" else "Preset: ${tuning.presetName}", SonaraIcons.Presets) {
-        ChoiceRow(settings.presets, current, { it.name }) { preset ->
-            guard { store.tune("preset") { Tuning(preset) } }
-        }
-        // Advanced has its own, editable curve.
-        if (settings.uiMode == UiMode.SIMPLE) {
-            BandCurve(tuning.profile)
-            if (tuning.profile.compressor.enabled) {
-                Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(store::undo, enabled = canUndo) { Text("Undo") }
-            TextButton({ guard { store.tune("reset") { Tuning() } } }, enabled = tuning != Tuning()) { Text("Reset") }
-            TextButton({ saving = true }) { Text("Save") }
-            if (current in settings.userPresets) TextButton({ deleting = current }) { Text("Delete") }
-        }
-    }
+    IconButton(store::undo, enabled = canUndo) { Icon(SonaraIcons.Undo, "Undo") }
+    IconButton({ guard { store.tune("reset") { Tuning() } } }, enabled = tuning != Tuning()) { Icon(SonaraIcons.Reset, "Reset sound") }
+    IconButton({ saving = true }) { Icon(SonaraIcons.Save, "Save preset") }
     if (saving) {
         SavePresetDialog(settings, { saving = false }) { name ->
             val preset = Preset(name, tuning.profile)
@@ -161,6 +202,23 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore)
             store.tune("preset") { Tuning(preset) }
             saving = false
         }
+    }
+}
+
+@Composable
+private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore) {
+    val guard = rememberEditGuard(tuning)
+    var deleting by remember { mutableStateOf<Preset?>(null) }
+    val current = settings.presets.find { it.name == tuning.presetName }.takeIf { tuning.custom == null }
+
+    HomeCard(
+        if (tuning.custom != null) "Preset: Custom" else "Preset: ${tuning.presetName}", SonaraIcons.Presets,
+        key = "Preset", foldedByDefault = settings.uiMode == UiMode.ADVANCED,
+    ) {
+        ChoiceRow(settings.presets, current, { it.name }) { preset ->
+            guard { store.tune("preset") { Tuning(preset) } }
+        }
+        if (current in settings.userPresets) TextButton({ deleting = current }) { Text("Delete preset") }
     }
     deleting?.let { preset ->
         ConfirmDialog(
@@ -171,13 +229,9 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore)
 }
 
 @Composable
-private fun SimpleContent(settings: Settings, tuning: Tuning, store: SettingsStore) {
+private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
     val guard = rememberEditGuard(tuning)
-    CollapsibleCard(
-        "Sound", SonaraIcons.Sliders, settings.soundCollapsed,
-        onCollapse = { collapsed -> store.update { it.copy(soundCollapsed = collapsed) } },
-        pinned = { BoostWarning(tuning) },
-    ) {
+    HomeCard("Sound", SonaraIcons.Sliders, pinned = { BoostWarning(tuning) }) {
         if (tuning.custom != null) {
             Text("You have a custom sound from Advanced. Moving a slider asks first, then goes back to ${tuning.presetName} with these sliders.")
         }

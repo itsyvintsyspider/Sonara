@@ -13,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,50 +29,44 @@ import io.github.itsyvintsyspider.sonara.core.effectivePreampDb
 import kotlin.math.roundToInt
 
 private enum class Section(val label: String) {
-    PARAMETRIC("Parametric EQ"), GRAPHIC("Graphic EQ"), LEVELS("Levels"), DYNAMICS("Dynamics")
+    PARAMETRIC("Parametric EQ"), GRAPHIC("Graphic EQ"), LEVELS("Levels"), DYNAMICS("Dynamics"), IMPORT("Import")
 }
 
 @Composable
-fun AdvancedContent(tuning: Tuning, store: SettingsStore) {
+fun AdvancedContent(tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
     val profile = tuning.profile
     val edit: (String, (AudioProfile) -> AudioProfile) -> Unit = { control, change ->
         store.tune(control) { it.edited(change) }
     }
     var section by rememberSaveable { mutableStateOf(Section.PARAMETRIC) }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
 
     val added = tuning.sliders.describe()
     if (tuning.custom == null && added.isNotEmpty()) {
-        SectionCard("From your Simple sliders", SonaraIcons.Sliders) { added.forEach { Text(it) } }
-    }
-    SectionCard("Response", SonaraIcons.Curve) {
-        ResponseCurve(profile, selected, { selected = it }) { index, filter ->
-            edit("drag $index") { it.withFilter(index, filter) }
-        }
-        BoostWarning(tuning)
+        HomeCard("From your Simple sliders", SonaraIcons.Sliders) { added.forEach { Text(it) } }
     }
     ChoiceRow(Section.entries, section, { it.label }) { section = it }
     AnimatedContent(section, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "section") { shown ->
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (shown) {
                 Section.PARAMETRIC ->
-                    Parametric(profile, selected.coerceIn(0, maxOf(profile.filters.lastIndex, 0)), { selected = it }, edit)
+                    Parametric(profile, selected.coerceIn(0, maxOf(profile.filters.lastIndex, 0)), onSelect, edit)
                 Section.GRAPHIC -> Graphic(profile, edit)
                 Section.LEVELS -> Levels(profile, edit)
                 Section.DYNAMICS -> Dynamics(profile, edit)
+                Section.IMPORT -> ImportSection(profile, edit)
             }
         }
     }
 }
 
-private fun AudioProfile.withFilter(index: Int, filter: EqFilter) =
+fun AudioProfile.withFilter(index: Int, filter: EqFilter) =
     copy(filters = filters.mapIndexed { i, old -> if (i == index) filter else old })
 
-private typealias Edit = (control: String, change: (AudioProfile) -> AudioProfile) -> Unit
+typealias Edit = (control: String, change: (AudioProfile) -> AudioProfile) -> Unit
 
 @Composable
 private fun Parametric(profile: AudioProfile, selected: Int, select: (Int) -> Unit, edit: Edit) {
-    SectionCard("Parametric EQ", SonaraIcons.Parametric) {
+    HomeCard("Parametric EQ", SonaraIcons.Parametric) {
         ChoiceRow(profile.filters.indices.toList(), selected, { "${it + 1}: ${profile.filters[it].frequencyHz} Hz" }, select)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -93,7 +86,7 @@ private fun Parametric(profile: AudioProfile, selected: Int, select: (Int) -> Un
         val filter = profile.filters.getOrNull(selected)
         if (filter == null) {
             Text("No filters yet. Add one, then drag its point on the curve or use the controls here.")
-            return@SectionCard
+            return@HomeCard
         }
         val change: (String, EqFilter) -> Unit = { what, new -> edit("$what $selected") { it.withFilter(selected, new) } }
         SwitchRow("Filter ${selected + 1}", null, filter.enabled) { change("enabled", filter.copy(enabled = it)) }
@@ -112,7 +105,7 @@ private fun Parametric(profile: AudioProfile, selected: Int, select: (Int) -> Un
 }
 
 @Composable
-private fun Graphic(profile: AudioProfile, edit: Edit) = SectionCard("Graphic EQ", SonaraIcons.Graphic) {
+private fun Graphic(profile: AudioProfile, edit: Edit) = HomeCard("Graphic EQ", SonaraIcons.Graphic) {
     AudioProfile.GRAPHIC_HZ.forEachIndexed { band, hz ->
         ValueSlider(if (hz < 1000) "$hz Hz" else "${hz / 1000} kHz", profile.graphicDb[band], AudioProfile.GRAPHIC_DB, " dB") { gain ->
             edit("graphic $band") { p -> p.copy(graphicDb = p.graphicDb.mapIndexed { i, old -> if (i == band) gain else old }) }
@@ -121,7 +114,7 @@ private fun Graphic(profile: AudioProfile, edit: Edit) = SectionCard("Graphic EQ
 }
 
 @Composable
-private fun Levels(profile: AudioProfile, edit: Edit) = SectionCard("Levels", SonaraIcons.Levels) {
+private fun Levels(profile: AudioProfile, edit: Edit) = HomeCard("Levels", SonaraIcons.Levels) {
     ValueSlider("Preamp", profile.preampDb, AudioProfile.PREAMP_DB, " dB") { v -> edit("preamp") { it.copy(preampDb = v) } }
     SwitchRow(
         "Auto headroom", "Lowers the preamp to match EQ boosts, so they do not distort. " +
@@ -137,7 +130,7 @@ private fun Levels(profile: AudioProfile, edit: Edit) = SectionCard("Levels", So
 private fun Dynamics(profile: AudioProfile, edit: Edit) {
     val compressor = profile.compressor
     val setCompressor: (String, Compressor) -> Unit = { what, new -> edit("compressor $what") { it.copy(compressor = new) } }
-    SectionCard("Compressor", SonaraIcons.Compressor) {
+    HomeCard("Compressor", SonaraIcons.Compressor) {
         SwitchRow("Compressor", "Evens out loud and quiet parts", compressor.enabled) {
             setCompressor("on", compressor.copy(enabled = it))
         }
@@ -157,12 +150,16 @@ private fun Dynamics(profile: AudioProfile, edit: Edit) {
 
     val limiter = profile.limiter
     val setLimiter: (String, Limiter) -> Unit = { what, new -> edit("limiter $what") { it.copy(limiter = new) } }
-    SectionCard("Limiter", SonaraIcons.Limiter) {
+    HomeCard(
+        "Limiter", SonaraIcons.Limiter,
+        pinned = {
+            if (!limiter.enabled) {
+                Text("Without the limiter, boosts can distort or get suddenly loud.", color = MaterialTheme.colorScheme.error)
+            }
+        },
+    ) {
         SwitchRow("Limiter", "Catches peaks before they distort. Best left on.", limiter.enabled) {
             setLimiter("on", limiter.copy(enabled = it))
-        }
-        if (!limiter.enabled) {
-            Text("Without the limiter, boosts can distort or get suddenly loud.", color = MaterialTheme.colorScheme.error)
         }
         ValueSlider("Threshold", limiter.thresholdDb, Limiter.THRESHOLD_DB, " dB") {
             setLimiter("threshold", limiter.copy(thresholdDb = it))

@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.exp
 import kotlin.math.ln
@@ -104,7 +105,7 @@ fun ScreenScaffold(
         Column(
             Modifier
                 .fillMaxSize()
-                .then(if (LocalStyleExtras.current.dotMatrix) Modifier.dotGrid() else Modifier)
+                .then(if (LocalStyleExtras.current.nothing) Modifier.dotGrid() else Modifier)
                 .padding(padding)
                 .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 16.dp)
@@ -171,14 +172,14 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
                     transformOrigin = TransformOrigin(0f, 1f)
                 }
                 .drawBehind {
-                    if (extras.dotMatrix) drawCircle(dot, 5.dp.toPx(), Offset(size.width + 12.dp.toPx(), size.height * 0.76f))
+                    if (extras.nothing) drawCircle(dot, 5.dp.toPx(), Offset(size.width + 12.dp.toPx(), size.height * 0.76f))
                 }
                 .semantics { heading() },
             color = colors.primary,
             // Sized in dp: it is already far larger than any text setting, and must fit one line.
             fontSize = with(density) { HERO_TEXT.toSp() },
             lineHeight = with(density) { HERO_TEXT.toSp() },
-            fontWeight = FontWeight.Black,
+            fontWeight = extras.heroWeight,
             fontFamily = extras.heroFont,
             maxLines = 1,
             softWrap = false,
@@ -201,7 +202,7 @@ private fun IconLabel(icon: ImageVector?, modifier: Modifier = Modifier, content
 
 @Composable
 fun SectionCard(title: String, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) =
-    SectionCard({ IconLabel(icon) { Text(cardTitle(title), style = MaterialTheme.typography.titleMedium) } }, content)
+    SectionCard({ IconLabel(icon) { Text(cardTitle(title), style = MaterialTheme.typography.titleMedium) } }, content = content)
 
 /** Card whose title line is also its switch, with a coloured light and [status] beside the switch. */
 @Composable
@@ -230,6 +231,7 @@ fun SwitchCard(
             Switch(checked, onCheckedChange = null)
         }
     },
+    spacing = 22.dp,
     content = content,
 )
 
@@ -277,12 +279,12 @@ private fun GlowingDot(color: Color) {
 
 @Composable
 private fun cardTitle(title: String) =
-    if (LocalStyleExtras.current.dotMatrix) title.uppercase(LocalConfiguration.current.locales[0]) else title
+    if (LocalStyleExtras.current.nothing) title.uppercase(LocalConfiguration.current.locales[0]) else title
 
 @Composable
-private fun SectionCard(header: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun SectionCard(header: @Composable () -> Unit, spacing: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(spacing)) {
             header()
             content()
         }

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.itsyvintsyspider.sonara.R
 import io.github.itsyvintsyspider.sonara.core.Look
@@ -39,9 +40,9 @@ import io.github.itsyvintsyspider.sonara.core.ThemeMode
 import io.github.itsyvintsyspider.sonara.core.toneColor
 
 /** Parts of the style that Material's theme has no place for. */
-class StyleExtras(val heroFont: FontFamily, val dotMatrix: Boolean)
+class StyleExtras(val heroFont: FontFamily, val heroWeight: FontWeight, val nothing: Boolean)
 
-val LocalStyleExtras = staticCompositionLocalOf { StyleExtras(FontFamily.Default, false) }
+val LocalStyleExtras = staticCompositionLocalOf { StyleExtras(FontFamily.Default, FontWeight.Black, false) }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -58,12 +59,13 @@ fun SonaraTheme(look: Look, content: @Composable () -> Unit) {
         dark -> dynamicDarkColorScheme(context)
         else -> dynamicLightColorScheme(context)
     }
-    val dotMatrix = look.style == LookStyle.DOT_MATRIX
-    val typography = remember(look.text, dotMatrix) {
-        val body = bodyFont(look.text)?.let(::typographyWith) ?: Typography()
-        if (dotMatrix) body.dotMatrix() else body
+    val nothing = look.style == LookStyle.NOTHING
+    val typography = remember(look.text, nothing) {
+        if (nothing) nothingTypography() else bodyFont(look.text)?.let(::typographyWith) ?: Typography()
     }
-    val extras = remember(look.text, dotMatrix) { StyleExtras(if (dotMatrix) DOTO else heroFont(look.text), dotMatrix) }
+    val extras = remember(look.text, nothing) {
+        if (nothing) StyleExtras(SERIF, FontWeight.Normal, true) else StyleExtras(heroFont(look.text), FontWeight.Black, false)
+    }
 
     // Keeps the clock and navigation bar readable when the app's theme differs from the phone's.
     val activity = LocalActivity.current as? ComponentActivity
@@ -76,7 +78,7 @@ fun SonaraTheme(look: Look, content: @Composable () -> Unit) {
         MaterialExpressiveTheme(
             colorScheme = if (dark && look.pureBlack) base.onBlack() else base,
             typography = typography,
-            shapes = if (dotMatrix) TIGHT_SHAPES else Shapes(),
+            shapes = if (nothing) TIGHT_SHAPES else Shapes(),
             content = content,
         )
     }
@@ -139,15 +141,19 @@ private val TIGHT_SHAPES = Shapes(
 private fun variable(resource: Int, weight: FontWeight, vararg more: FontVariation.Setting) =
     Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), *more))
 
-private val DOTO = FontFamily(variable(R.font.doto, FontWeight.Black, FontVariation.Setting("ROND", 100f)))
+private val INTER_TIGHT = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { variable(R.font.inter_tight, it) },
+)
 private val SERIF = FontFamily(Font(R.font.instrument_serif))
 private val MONO = FontFamily(variable(R.font.geist_mono, FontWeight.Normal), variable(R.font.geist_mono, FontWeight.Medium))
 
-/** Serif headings and monospace labels; body text keeps the chosen text style. */
-private fun Typography.dotMatrix(): Typography {
+/** Serif headings, monospace labels and Inter Tight body text, opened up a little because it is spaced for large sizes. */
+private fun nothingTypography(): Typography = typographyWith(INTER_TIGHT).run {
     fun TextStyle.serif() = copy(fontFamily = SERIF, fontWeight = FontWeight.Normal)
     fun TextStyle.mono() = copy(fontFamily = MONO, fontWeight = FontWeight.Medium)
-    return copy(
+    fun TextStyle.body(spacing: Double) = copy(letterSpacing = spacing.em)
+    copy(
+        bodyLarge = bodyLarge.body(0.02), bodyMedium = bodyMedium.body(0.025), bodySmall = bodySmall.body(0.03),
         headlineLarge = headlineLarge.serif(), headlineMedium = headlineMedium.serif().copy(fontSize = 36.sp, lineHeight = 40.sp),
         headlineSmall = headlineSmall.serif(), titleLarge = titleLarge.serif().copy(fontSize = 26.sp),
         titleMedium = titleMedium.mono().copy(fontSize = 15.sp), titleSmall = titleSmall.mono(),

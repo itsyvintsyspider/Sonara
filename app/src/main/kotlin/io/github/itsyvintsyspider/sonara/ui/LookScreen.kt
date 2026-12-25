@@ -42,7 +42,7 @@ import io.github.itsyvintsyspider.sonara.core.toneColor
 
 private val FONT_LICENSES = listOf(
     "Google Sans Flex" to R.raw.google_sans_flex_license,
-    "Doto" to R.raw.doto_license,
+    "Inter Tight" to R.raw.inter_tight_license,
     "Instrument Serif" to R.raw.instrument_serif_license,
     "Geist Mono" to R.raw.geist_mono_license,
 )
@@ -54,7 +54,7 @@ fun LookScreen(look: Look, onChange: (Look) -> Unit, onBack: () -> Unit) {
         SectionCard("Style", SonaraIcons.View) {
             ChoiceRow(LookStyle.entries, look.style, { it.label }) { onChange(look.withStyle(it)) }
             Text(
-                if (look.style == LookStyle.DOT_MATRIX) "Dotted title, serif headings and tight corners."
+                if (look.style == LookStyle.NOTHING) "Serif titles, monospace labels and tight corners. Inspired by Nothing's design; Sonara is not affiliated with Nothing."
                 else "Google's Material 3 Expressive, with soft shapes.",
             )
         }
@@ -66,10 +66,13 @@ fun LookScreen(look: Look, onChange: (Look) -> Unit, onBack: () -> Unit) {
             AccentPicker(look.accent) { onChange(look.copy(accent = it)) }
         }
         SectionCard("Text", SonaraIcons.Text) {
-            ChoiceRow(TextStyleChoice.entries, look.text, { it.label }) { onChange(look.copy(text = it)) }
+            // The Nothing-inspired style brings its own fonts.
+            if (look.style != LookStyle.NOTHING) {
+                ChoiceRow(TextStyleChoice.entries, look.text, { it.label }) { onChange(look.copy(text = it)) }
+            }
             Text("Bass, clarity, vocals 0123456789", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Fonts: Google Sans Flex, Doto, Instrument Serif and Geist Mono, under the SIL Open Font License.",
+                "Fonts: Google Sans Flex, Inter Tight, Instrument Serif and Geist Mono, under the SIL Open Font License.",
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton({ showLicense = true }) { Text("Font licences") }

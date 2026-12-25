@@ -77,15 +77,17 @@ fun DiagnosticsScreen(
     }
 }
 
+/** Without [showActive], working apps are listed by name alone; problems are always spelled out. */
 @Composable
-fun StatusList(statuses: List<EffectStatus>) {
+fun StatusList(statuses: List<EffectStatus>, showActive: Boolean = true) {
     val context = LocalContext.current
     statuses.forEach { status ->
         val name = status.target.packageName?.let { pkg -> remember(pkg) { context.appLabel(pkg) } } ?: "All audio"
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             status.target.packageName?.let { AppIcon(it, 24.dp) }
             Text(
-                "$name: ${status.state.label}${status.detail?.let { " ($it)" }.orEmpty()}",
+                if (status.state == AttachState.ACTIVE && !showActive) name
+                else "$name: ${status.state.label}${status.detail?.let { " ($it)" }.orEmpty()}",
                 color = if (status.state == AttachState.ACTIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
         }

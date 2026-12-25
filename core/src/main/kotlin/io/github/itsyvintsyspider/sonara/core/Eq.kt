@@ -86,24 +86,23 @@ data class Biquad(val b0: Double, val b1: Double, val b2: Double, val a1: Double
     }
 }
 
-/** Combined response of a profile's graphic and parametric EQ, before preamp and balance. */
+/** Combined response of a profile's graphic EQ, parametric EQ and imported curves, before preamp and balance. */
 class EqCurve(profile: AudioProfile) {
-    private val filters = (
-        profile.graphicDb.mapIndexed { i, gain ->
-            EqFilter(FilterType.PEAK, AudioProfile.GRAPHIC_HZ[i], gain, GRAPHIC_Q)
-        } + profile.filters
-        )
+    private val imports = profile.imports.filter { it.enabled }
+    private val filters = (profile.graphicFilters() + profile.filters)
         .filter { it.enabled && (!it.type.hasGain || it.gainDb != 0f) }
         .map { it.side to Biquad.of(it) }
 
     /** [side] must be LEFT or RIGHT. */
     fun db(frequencyHz: Double, side: Side): Double =
-        filters.sumOf { (s, biquad) -> if (s == Side.BOTH || s == side) biquad.magnitudeDb(frequencyHz) else 0.0 }
-
-    private companion object {
-        const val GRAPHIC_Q = 1.41f
-    }
+        filters.sumOf { (s, biquad) -> if (s == Side.BOTH || s == side) biquad.magnitudeDb(frequencyHz) else 0.0 } +
+            imports.sumOf { it.db(frequencyHz, side) }
 }
+
+private const val GRAPHIC_Q = 1.41f
+
+internal fun AudioProfile.graphicFilters() =
+    graphicDb.mapIndexed { i, gain -> EqFilter(FilterType.PEAK, AudioProfile.GRAPHIC_HZ[i], gain, GRAPHIC_Q) }
 
 /** EQ response in dB, left and right averaged, with [stepsPerBand] points from each graphic EQ band to the next. */
 fun AudioProfile.bandResponse(stepsPerBand: Int): List<Float> {

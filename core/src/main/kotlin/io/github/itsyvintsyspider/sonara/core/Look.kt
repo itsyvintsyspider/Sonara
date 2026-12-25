@@ -5,13 +5,20 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 @Serializable
-enum class LookStyle(val label: String) { EXPRESSIVE("Expressive"), DOT_MATRIX("Dot matrix") }
+enum class LookStyle(val label: String) {
+    EXPRESSIVE("Expressive"),
+
+    /** Saved under its first name, so existing settings and backups keep working. */
+    @SerialName("DOT_MATRIX")
+    NOTHING("Nothing-inspired"),
+}
 
 /** [hue] is a CIE LCh angle; null follows the wallpaper. */
 @Serializable
@@ -39,10 +46,10 @@ data class Look(
     val accent: Accent = Accent.WALLPAPER,
     val text: TextStyleChoice = TextStyleChoice.CLEAN,
 ) {
-    /** Dot matrix is designed in black and white, so it starts there; the colour can still be changed after. */
+    /** The Nothing-inspired style is designed in black and white, so it starts there; the colour can still be changed after. */
     fun withStyle(new: LookStyle) = when {
         new == style -> this
-        new == LookStyle.DOT_MATRIX -> copy(style = new, accent = Accent.MONO)
+        new == LookStyle.NOTHING -> copy(style = new, accent = Accent.MONO)
         else -> copy(style = new, accent = if (accent == Accent.MONO) Accent.WALLPAPER else accent)
     }
 }

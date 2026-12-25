@@ -36,7 +36,8 @@ data class Settings(
     /** Null until the user has chosen. */
     val uiMode: UiMode? = null,
     val look: Look = Look(),
-    val soundCollapsed: Boolean = false,
+    /** Main page cards the user has folded (true) or opened (false); others use their default. */
+    val foldedCards: Map<String, Boolean> = emptyMap(),
     val perOutput: Boolean = false,
     /** Keyed by output device name, or [MAIN]. */
     val tunings: Map<String, Tuning> = emptyMap(),
