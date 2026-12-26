@@ -1,0 +1,147 @@
+<div align="center">
+
+<img src=".github/logo.svg" width="128" alt="Sonara logo">
+
+# Sonara
+
+System-wide audio effects for Android 14 and newer, without root and without screen capture.
+
+</div>
+
+Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes sound inside the phone's own audio system, so it never records or reads what you play.
+
+> **Status:** early version, tested on one phone running Android 17. The hearing test, blind A/B and Shizuku setup have not been confirmed on a phone yet.
+
+## What it does
+
+- **Simple view:** presets, and Bass, Clarity, Vocals and Loudness controls in dB, each with three modes
+- **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor and limiter
+- **Imports:** ViPER DDC (`.vdc`), impulse responses (`.irs`, `.wav`), AutoEq parametric and graphic EQ, or a `.zip` of several files
+- **Exports:** AutoEq parametric and graphic EQ
+- **Speaker presets:** five presets for small phone speakers, including one for high volume
+- **Listening tests:** a hearing test that makes an EQ for each ear, and a blind A/B that hides which sound is which
+- **Per app and per output:** different presets for apps, and different sounds for speaker, earbuds and so on
+- **Safety:** limiter on by default, gradual gain changes, warnings for big boosts, and a quick bypass in the notification and Quick Settings
+
+The hearing test is not a medical test.
+
+## ViPER4Android features compared
+
+Android's built-in effect can change how loud each frequency is, and control loudness over time. It cannot add new sound, delay sound or mix the left and right channels. That decides what is possible here.
+
+### Exact
+
+| ViPER4Android | In Sonara |
+|---|---|
+| Output volume | Preamp |
+| Channel pan | Balance |
+
+### Approximate
+
+| ViPER4Android | In Sonara | What differs |
+|---|---|---|
+| Equalizer | Graphic and parametric EQ | Same kind of curve, applied in 127 frequency bands. Phase is not reproduced |
+| ViPER-DDC | DDC import | The file's tone curve, in the same 127 bands. Phase is not reproduced |
+| Convolver | Impulse response import | Tone only. No reverb, echo, timing or stereo effects |
+| ViPER Bass | Bass: Natural, Punchy, Subwoofer | Sonara's own EQ curves, not ViPER's processing |
+| ViPER Clarity | Clarity: Natural, Crisp, Airy | Sonara's own EQ curves, with no added harmonics |
+| FET Compressor | Compressor | Similar controls, different character |
+| Playback gain control | Loudness, or the compressor | Evens out volume, but does not aim for a set level |
+| Limiter | Limiter | Android's limiter, not ViPER's |
+| Speaker optimization | Speaker presets | Sonara's own tuning, not measured for any one phone |
+
+### Impossible with this method
+
+| ViPER4Android | Why |
+|---|---|
+| Spectrum Extension, Tube Simulator, AnalogX | They add harmonics, which are new sound |
+| Reverberation | Needs echoes and delay |
+| Field Surround, Differential Surround, Headphone Surround+ | Need delay, or mixing of the left and right channels |
+| Auditory System Protection (Cure) | Crossfeed mixes the left and right channels |
+| Dynamic System | Changes its processing with the music in ways this effect does not offer |
+
+## Install
+
+There is no ready-made download yet, so build it first (see below). Then turn on USB debugging on the phone, connect it, and run:
+
+```
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Set up
+
+The first launch walks you through this and shows what is granted.
+
+1. **DUMP permission:** lets Sonara find audio from apps that do not announce it. Grant it once, in either way:
+   - **From a computer:**
+     ```
+     adb shell pm grant io.github.itsyvintsyspider.sonara android.permission.DUMP
+     ```
+   - **On the phone:** with [Shizuku](https://shizuku.rikka.app/), using the button in the app
+2. **Notifications:** for the status and quick bypass
+3. **Run in the background:** so Android does not stop the effects
+
+You can skip any of these. Sonara tells you what will be limited.
+
+## Two modes
+
+| Mode | What it affects | Good to know |
+|---|---|---|
+| **Legacy** (default) | All sound | Needs no DUMP. Android has deprecated this method, and some phones ignore it |
+| **Non-Legacy** | Only apps you choose | Finds more apps with DUMP. Allows a preset per app |
+
+They never run together. **Diagnostics** shows what Sonara actually attached to.
+
+## Good to know
+
+- Effects can add about 40 ms of delay.
+- Turn off other equalizers. Only one app can control this effect at a time.
+- Boosts lower the overall volume, because auto headroom makes room for them to avoid distortion.
+- Some phones or apps may not work, for example if the phone's maker has changed Android's audio system.
+
+## Build
+
+You need the Android SDK (platform 37.2) and a JDK. It is developed with JDK 25.
+
+```
+git clone https://github.com/itsyvintsyspider/Sonara.git
+cd Sonara
+echo "sdk.dir=/path/to/Android/Sdk" > local.properties
+./gradlew test
+./gradlew assembleDebug
+```
+
+The sound maths and `dumpsys audio` parsing are in `core`, which has no Android code and is covered by unit tests. The app is in `app`.
+
+## Privacy
+
+Sonara has no internet permission. Diagnostics stay on your phone unless you export them, and you see the text first.
+
+## Credits
+
+**Used in the app**
+- [EasyEffects-Presets](https://github.com/JackHack96/EasyEffects-Presets) by JackHack96, © 2018 Matteo Iervasi (MIT): the basis of Speaker Auto Gain, Speaker Perfect EQ and Speaker Boosted. The original "Perfect EQ" and "Boosted" follow [Ziyad Nazem's EQ settings](https://www.ziyadnazem.com/post/956431457/the-perfect-eq-settings-unmasking-the-eq)
+- [Shizuku API](https://github.com/RikkaApps/Shizuku-API) by RikkaApps: granting the permission on the phone
+- [Jetpack Compose and AndroidX](https://developer.android.com/jetpack) by Google, and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) by JetBrains
+- Fonts, all under the SIL Open Font License: [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), [Inter Tight](https://github.com/rsms/inter-tight), [Instrument Serif](https://github.com/Instrument/instrument-serif) and [Geist Mono](https://github.com/vercel/geist-font), by their project authors
+
+**Methods and file formats**
+- Robert Bristow-Johnson's Audio EQ Cookbook: the EQ filter formulas
+- ISO 226: the typical hearing levels used by the hearing test
+- [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen: the headphone correction files Sonara imports and exports
+- ViPER4Android by ViPER's Audio: the DDC format, and the features compared above
+
+**Ideas and inspiration**
+- [EasyEffects](https://github.com/wwmm/easyeffects) by Wellington Wallace: its effects are what the presets above were made for
+- Wavelet and [RootlessViPER4Android](https://github.com/alienware377/RootlessViPER4Android) by alienware377: showing what is possible without root. Its README, and that of [Pah-0's version](https://github.com/Pah-0/RootlessViPER4Android), helped with the feature comparison
+- Nothing: the design language behind the Nothing-inspired look
+- The author of a modified Nothing OS ROM, whose name we do not have: their description of a speaker correction led to Speaker Clean
+
+Sonara contains no code from ViPER4Android, Wavelet, JamesDSP or their forks. It is not affiliated with any project or company named here.
+
+## AI disclosure
+
+> [!CAUTION]
+> **Sonara was built with AI.** Its code, tests and this README were written by Claude, Anthropic's AI model, using Claude Code. I had the idea, directed the work, made the design choices and tested it on a real phone.
+>
+> AI can make mistakes. The unit tests cover the sound maths and file reading, but not how every phone behaves. Start at a low volume, and review the code yourself before relying on it.
