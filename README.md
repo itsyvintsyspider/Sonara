@@ -22,6 +22,13 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center"><img src=".github/screenshots/widget-nothing.png" width="400" alt="Wide widget with the current preset, bypass and power buttons, and three presets, in small capitals on gray"><br>Widget, Nothing-inspired look</td>
+    <td align="center"><img src=".github/screenshots/widget-expressive.png" width="400" alt="The same widget with a wide, heavy title on near black"><br>Widget, Expressive look</td>
+  </tr>
+</table>
+
 ## What it does
 
 - **Simple view:** presets, an overall gain slider, and Bass, Clarity, Vocals and Loudness controls in dB, up or down from the middle, each with several modes, plus Dynamic bass and a De-esser
