@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,14 +31,16 @@ import io.github.itsyvintsyspider.sonara.engine.SonaraService
 import io.github.itsyvintsyspider.sonara.setup.permissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 
-enum class Screen { HOME, SETUP, CHOOSE_VIEW, APPS, SETTINGS, LOOK, DIAGNOSTICS, HEARING, BLIND }
+enum class Screen { HOME, WELCOME, CHOOSE_LOOK, SETUP, CHOOSE_VIEW, APPS, SETTINGS, LOOK, DIAGNOSTICS, HEARING, BLIND }
+
+private val FIRST_STEPS = listOf(Screen.WELCOME, Screen.CHOOSE_LOOK, Screen.SETUP)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val settings by sonara.settings.flow.collectAsStateWithLifecycle()
-            SonaraTheme(settings.look) { SonaraRoot() }
+            LookTransition(settings.look) { look -> SonaraTheme(look) { SonaraRoot() } }
         }
     }
 }
@@ -52,6 +55,8 @@ private fun SonaraRoot() {
     var permissions by remember { mutableStateOf(context.permissionStatus()) }
     // Screens above Home, oldest first, so Back returns the way you came.
     var stack by rememberSaveable { mutableStateOf(emptyList<Screen>()) }
+    // Position in FIRST_STEPS, until setup is finished.
+    var step by rememberSaveable { mutableIntStateOf(0) }
     val saved = rememberSaveableStateHolder()
     val refresh = { permissions = context.permissionStatus() }
     val open: (Screen) -> Unit = { stack = stack + it }
@@ -69,15 +74,16 @@ private fun SonaraRoot() {
         if (settings.enabled) SonaraService.start(context)
     }
     BackHandler(enabled = stack.isNotEmpty(), onBack = back)
+    BackHandler(enabled = !settings.setupDone && step > 0) { step-- }
 
     val current = when {
-        !settings.setupDone -> Screen.SETUP
+        !settings.setupDone -> FIRST_STEPS[step]
         settings.uiMode == null -> Screen.CHOOSE_VIEW
         else -> stack.lastOrNull() ?: Screen.HOME
     }
     val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val depth = stack.size
+    val depth = if (settings.setupDone) FIRST_STEPS.size + stack.size else step
     AnimatedContent(
         current to depth,
         Modifier.background(MaterialTheme.colorScheme.surface),
@@ -92,6 +98,10 @@ private fun SonaraRoot() {
         saved.SaveableStateProvider(screen) {
             when (screen) {
                 Screen.HOME -> HomeScreen(settings, output, permissions, store, open)
+                Screen.WELCOME -> WelcomeScreen { step = 1 }
+                Screen.CHOOSE_LOOK -> ChooseLookScreen(
+                    settings.look, { look -> store.update { it.copy(look = look) } }, onBack = { step = 0 }, onContinue = { step = 2 },
+                )
                 Screen.SETUP -> SetupScreen(permissions, refresh) {
                     store.update { it.copy(setupDone = true) }
                     back()

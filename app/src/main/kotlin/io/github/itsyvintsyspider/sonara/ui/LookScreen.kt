@@ -52,20 +52,9 @@ private val LICENSES = listOf(
 fun LookScreen(look: Look, onChange: (Look) -> Unit, onBack: () -> Unit) {
     var showLicense by remember { mutableStateOf(false) }
     ScreenScaffold("Look and feel", onBack) {
-        SectionCard("Style", SonaraIcons.View) {
-            ChoiceRow(LookStyle.entries, look.style, { it.label }) { onChange(look.withStyle(it)) }
-            Text(
-                if (look.style == LookStyle.NOTHING) "Serif titles, monospace labels and tight corners. Inspired by Nothing's design; Sonara is not affiliated with Nothing."
-                else "Google's Material 3 Expressive, with soft shapes.",
-            )
-        }
-        SectionCard("Theme", SonaraIcons.Theme) {
-            ChoiceRow(ThemeMode.entries, look.theme, { it.label }) { onChange(look.copy(theme = it)) }
-            SwitchRow("Pure black", "Black background in the dark theme", look.pureBlack) { onChange(look.copy(pureBlack = it)) }
-        }
-        SectionCard("Colour: ${look.accent.label}", SonaraIcons.Palette) {
-            AccentPicker(look.accent) { onChange(look.copy(accent = it)) }
-        }
+        StyleCard(look, onChange)
+        ThemeCard(look, onChange)
+        ColourCard(look, onChange)
         SectionCard("Text", SonaraIcons.Text) {
             // The Nothing-inspired style brings its own fonts.
             if (look.style != LookStyle.NOTHING) {
@@ -97,9 +86,32 @@ fun LookScreen(look: Look, onChange: (Look) -> Unit, onBack: () -> Unit) {
     }
 }
 
+@Composable
+fun StyleCard(look: Look, onChange: (Look) -> Unit) =
+    SectionCard("Style", SonaraIcons.View) {
+        ChoiceRow(LookStyle.entries, look.style, { it.label }) { onChange(look.withStyle(it)) }
+        Text(
+            if (look.style == LookStyle.NOTHING) "Serif titles, monospace labels and tight corners. Inspired by Nothing's design; Sonara is not affiliated with Nothing."
+            else "Google's Material 3 Expressive, with soft shapes.",
+        )
+    }
+
+@Composable
+fun ThemeCard(look: Look, onChange: (Look) -> Unit) =
+    SectionCard("Theme", SonaraIcons.Theme) {
+        ChoiceRow(ThemeMode.entries, look.theme, { it.label }) { onChange(look.copy(theme = it)) }
+        SwitchRow("Pure black", "Black background in the dark theme", look.pureBlack) { onChange(look.copy(pureBlack = it)) }
+    }
+
+@Composable
+fun ColourCard(look: Look, onChange: (Look) -> Unit) =
+    SectionCard("Colour: ${look.accent.label}", SonaraIcons.Palette) {
+        AccentPicker(look.accent) { onChange(look.copy(accent = it)) }
+    }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit) {
+fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Accent.entries.forEach { accent ->

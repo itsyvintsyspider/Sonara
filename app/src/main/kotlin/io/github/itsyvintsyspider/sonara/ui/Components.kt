@@ -79,20 +79,21 @@ import kotlin.math.round
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScreenScaffold(
-    title: String,
+    title: String?,
     onBack: (() -> Unit)?,
     scrolls: Boolean = true,
     hero: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
         topBar = {
-            if (hero) {
+            if (title != null && hero) {
                 HeroTopBar(title, behavior, actions)
-            } else {
+            } else if (title != null) {
                 LargeTopAppBar(
                     title = { Text(title) },
                     navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(SonaraIcons.Back, "Back") } },
@@ -101,6 +102,7 @@ fun ScreenScaffold(
                 )
             }
         },
+        bottomBar = bottomBar,
     ) { padding ->
         Column(
             Modifier
@@ -139,6 +141,29 @@ private val HERO_COLLAPSED_HEIGHT = 64.dp
 private val HERO_TEXT = 72.dp
 private const val HERO_COLLAPSED_SCALE = 0.36f
 
+@Composable
+fun HeroTitle(title: String, modifier: Modifier = Modifier) {
+    val extras = LocalStyleExtras.current
+    val dot = MaterialTheme.colorScheme.tertiary
+    // Sized in dp: it is already far larger than any text setting, and must fit one line.
+    val textSize = with(LocalDensity.current) { HERO_TEXT.toSp() }
+    Text(
+        title,
+        modifier
+            .drawBehind {
+                if (extras.nothing) drawCircle(dot, 5.dp.toPx(), Offset(size.width + 12.dp.toPx(), size.height * 0.76f))
+            }
+            .semantics { heading() },
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = textSize,
+        lineHeight = textSize,
+        fontWeight = extras.heroWeight,
+        fontFamily = extras.heroFont,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
 /** Oversized title that shrinks into a normal bar as the page scrolls. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,7 +172,6 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
     val state = behavior.state
     val limit = with(density) { (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT).toPx() }
     SideEffect { if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit }
-    val extras = LocalStyleExtras.current
     val collapsed = (state.heightOffset / limit).coerceIn(0f, 1f)
     val colors = MaterialTheme.colorScheme
     Box(
@@ -157,8 +181,7 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
             .statusBarsPadding()
             .height(HERO_HEIGHT + (HERO_COLLAPSED_HEIGHT - HERO_HEIGHT) * collapsed),
     ) {
-        val dot = colors.tertiary
-        Text(
+        HeroTitle(
             title,
             Modifier
                 .align(Alignment.BottomStart)
@@ -170,19 +193,7 @@ private fun HeroTopBar(title: String, behavior: TopAppBarScrollBehavior, actions
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(0f, 1f)
-                }
-                .drawBehind {
-                    if (extras.nothing) drawCircle(dot, 5.dp.toPx(), Offset(size.width + 12.dp.toPx(), size.height * 0.76f))
-                }
-                .semantics { heading() },
-            color = colors.primary,
-            // Sized in dp: it is already far larger than any text setting, and must fit one line.
-            fontSize = with(density) { HERO_TEXT.toSp() },
-            lineHeight = with(density) { HERO_TEXT.toSp() },
-            fontWeight = extras.heroWeight,
-            fontFamily = extras.heroFont,
-            maxLines = 1,
-            softWrap = false,
+                },
         )
         Row(
             Modifier.align(Alignment.TopEnd).height(HERO_COLLAPSED_HEIGHT).padding(end = 4.dp),
