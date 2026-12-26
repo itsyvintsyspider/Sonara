@@ -123,6 +123,10 @@ You can skip any of these. Sonara tells you what will be limited.
 
 They never run together. **Diagnostics** shows what Sonara actually attached to.
 
+## Report a problem
+
+In the app, open Settings → Diagnostics → **Report on GitHub**. It opens a new issue in your browser with your phone model, Android version and Sonara's report filled in. App names are left out. Issues are public, and you need a free GitHub account.
+
 ## Good to know
 
 - Effects can add about 40 ms of delay.
@@ -148,7 +152,7 @@ The sound maths and `dumpsys audio` parsing are in `core`, which has no Android 
 
 ## Privacy
 
-Sonara has no internet permission. Diagnostics stay on your phone unless you export them, and you see the text first.
+Sonara has no internet permission. Diagnostics stay on your phone unless you share or report them, and you see the text first.
 
 ## Credits
 
