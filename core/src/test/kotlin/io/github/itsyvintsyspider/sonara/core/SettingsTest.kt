@@ -100,4 +100,74 @@ class SettingsTest {
         val many = Settings().addCurves(List(Settings.MAX_LIBRARY + 5) { curve("$it", 1f + it / 100f) })
         assertEquals(Settings.MAX_LIBRARY, many.library.size)
     }
+
+    @Test
+    fun `next preset goes through two or more favourites, otherwise through all, and wraps around`() {
+        fun Settings.after(name: String) = copy(tunings = mapOf(Settings.MAIN to Tuning(presets.first { it.name == name }))).nextPreset(null).name
+        val all = Settings().savePreset(mine)
+        assertEquals("Warm", all.after("Flat"))
+        assertEquals("Flat", all.after("Mine"))
+        assertEquals("Bright", all.toggleFavourite("Mine").after("Warm"))
+        val starred = all.toggleFavourite("Mine").toggleFavourite("Warm")
+        assertEquals("Mine", starred.after("Warm"))
+        assertEquals("Warm", starred.after("Mine"))
+        assertEquals("Warm", starred.after("Bright"))
+        assertEquals(listOf("Warm", "Mine", "Flat"), starred.orderedPresets.take(3).map { it.name })
+        assertEquals(starred, Settings.fromJson(starred.toJson()))
+    }
+
+    @Test
+    fun `renaming a preset follows it everywhere`() {
+        val other = Preset("Other", AudioProfile())
+        val settings = Settings(
+            tunings = mapOf(Settings.MAIN to Tuning(mine)), userPresets = listOf(mine, other),
+            appPresets = mapOf("music" to "Mine"), favourites = setOf("Mine"),
+        )
+        val renamed = settings.renamePreset("Mine", "Yours")
+        assertEquals(listOf("Yours", "Other"), renamed.userPresets.map { it.name })
+        assertEquals("Yours", renamed.tuning(null).presetName)
+        assertEquals(mine.profile, renamed.profileFor(null, "music"))
+        assertEquals(setOf("Yours"), renamed.favourites)
+        assertTrue(settings.canRename("Mine", "MINE"))
+        assertFalse(settings.canRename("Mine", "other"))
+        assertFalse(settings.canRename("Mine", "flat"))
+        assertEquals(emptySet(), renamed.deletePreset("Yours").favourites)
+    }
+
+    @Test
+    fun `presets move within the list, and saving over one keeps its place`() {
+        val list = listOf("A", "B", "C").fold(Settings()) { s, name -> s.savePreset(Preset(name, AudioProfile())) }
+        fun Settings.names() = userPresets.joinToString("") { it.name }
+        assertEquals("BAC", list.movePreset("A", 1).names())
+        assertEquals("ACB", list.movePreset("C", -1).names())
+        assertEquals("ABC", list.movePreset("C", 1).movePreset("A", -1).movePreset("X", 1).names())
+        assertEquals("ABC", list.savePreset(Preset("A", mine.profile)).names())
+    }
+
+    @Test
+    fun `a shared preset arrives the same, and never replaces one of yours`() {
+        BUILT_IN_PRESETS.forEach { assertEquals(it, presetFromFile(it.toFileText())) }
+        val shared = presetFromFile(mine.toFileText())!!
+        val settings = Settings().savePreset(Preset("mine", AudioProfile()))
+        val added = settings.addPreset(shared)
+        assertEquals(listOf("mine", "Mine 2"), added.userPresets.map { it.name })
+        assertEquals(mine.profile, added.userPresets[1].profile)
+        assertEquals(Settings().savePreset(mine), Settings().savePreset(mine).addPreset(shared))
+        assertEquals(Settings(), Settings().addPreset(BUILT_IN_PRESETS[1]))
+        assertEquals("Flat 2", Settings().named(Preset("Flat", mine.profile)).name)
+    }
+
+    @Test
+    fun `other files are refused and odd shared values are tidied`() {
+        assertNull(presetFromFile(Settings().toJson()))
+        assertNull(presetFromFile("{}"))
+        assertNull(presetFromFile("not json"))
+        val odd = presetFromFile("""{"sonaraPreset":1,"name":" a\nb${"x".repeat(90)}","profile":{"preampDb":900}}""")!!
+        assertTrue(Settings.isValidPresetName(odd.name))
+        assertTrue(odd.name.startsWith("a b"))
+        assertEquals(odd.profile.sanitized(), odd.profile)
+        assertTrue(odd.profile.preampDb < 900f)
+        assertEquals("Shared preset", presetFromFile("""{"sonaraPreset":1,"name":" ","profile":{}}""")!!.name)
+        assertEquals("Sonara-a-b---c.json", Preset("a/b.. c", AudioProfile()).fileName)
+    }
 }

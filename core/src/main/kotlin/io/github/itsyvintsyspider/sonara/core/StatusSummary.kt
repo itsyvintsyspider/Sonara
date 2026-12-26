@@ -19,7 +19,11 @@ fun statusSummary(
         }
     }.distinct()
     return when (apps.size) {
-        0 -> StatusSummary("Ready", if (settings.mode == Mode.LEGACY) "Nothing attached" else "Waiting for your apps to play")
+        0 -> StatusSummary(
+            "Ready",
+            "${settings.soundName(output, null)} \u00b7 " +
+                if (settings.mode == Mode.LEGACY) "Nothing attached" else "Waiting for your apps to play",
+        )
         1 -> StatusSummary(apps[0].first, apps[0].second)
         else -> StatusSummary(
             apps.map { it.first }.distinct().joinToString(), "Effects on", apps.map { (name, detail) -> "$name: $detail" },

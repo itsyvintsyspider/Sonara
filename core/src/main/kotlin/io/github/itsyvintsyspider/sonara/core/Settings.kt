@@ -42,6 +42,8 @@ data class Settings(
     /** Keyed by output device name, or [MAIN]. */
     val tunings: Map<String, Tuning> = emptyMap(),
     val userPresets: List<Preset> = emptyList(),
+    /** Names of starred presets, built-in or not. */
+    val favourites: Set<String> = emptySet(),
     /** Imported curves to choose from. Sounds hold their own copy, so deleting one here does not change a preset. */
     val library: List<ImportedCurve> = emptyList(),
     /** Not saved, so a forgotten test cannot leave the sound dull after a restart. */
@@ -50,8 +52,19 @@ data class Settings(
     @Transient val paused: Boolean = false,
     /** Not saved: replaces every app's sound during a blind test. */
     @Transient val trial: AudioProfile? = null,
+    /** Not saved: plays the original sound while the compare button is held. */
+    @Transient val comparing: Boolean = false,
 ) {
     val presets: List<Preset> get() = BUILT_IN_PRESETS + userPresets
+
+    /** Favourites first, as shown to the user. */
+    val orderedPresets: List<Preset> get() = presets.sortedByDescending { it.name in favourites }
+
+    /** The preset after the current one, among the favourites if there are at least two, otherwise among all. */
+    fun nextPreset(output: String?): Preset {
+        val choices = presets.filter { it.name in favourites }.takeIf { it.size >= 2 } ?: presets
+        return choices[(choices.indexOfFirst { it.name == tuning(output).presetName } + 1) % choices.size]
+    }
 
     fun tuningKey(output: String?) = if (perOutput && output != null) output else MAIN
 
@@ -74,12 +87,45 @@ data class Settings(
 
     fun savePreset(preset: Preset): Settings {
         require(isValidPresetName(preset.name))
-        return copy(userPresets = userPresets.filter { it.name != preset.name } + preset)
+        val exists = userPresets.any { it.name == preset.name }
+        return copy(userPresets = if (exists) userPresets.map { if (it.name == preset.name) preset else it } else userPresets + preset)
     }
+
+    /** [preset] under the name it has, or would get, in the user's list. */
+    fun named(preset: Preset): Preset {
+        if (preset in presets) return preset
+        val name = (sequenceOf(preset.name) + generateSequence(2) { it + 1 }.map { "${preset.name.take(MAX_NAME - 5)} $it" })
+            .first { isValidPresetName(it) && isFree(it) }
+        return preset.copy(name = name)
+    }
+
+    /** Adds a preset from someone else without replacing any of the user's own. */
+    fun addPreset(preset: Preset): Settings = named(preset).let { if (it in presets) this else savePreset(it) }
+
+    fun canRename(from: String, to: String) = isValidPresetName(to) && isFree(to, except = from)
+
+    fun renamePreset(from: String, to: String): Settings {
+        require(canRename(from, to))
+        return renamed(mapOf(from to to))
+    }
+
+    /** Moves one of the user's presets by [steps] places in their list. */
+    fun movePreset(name: String, steps: Int): Settings {
+        val from = userPresets.indexOfFirst { it.name == name }
+        val to = from + steps
+        if (from < 0 || to !in userPresets.indices) return this
+        return copy(userPresets = userPresets.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    fun toggleFavourite(name: String) = copy(favourites = if (name in favourites) favourites - name else favourites + name)
+
+    private fun isFree(name: String, except: String? = null) =
+        userPresets.none { it.name != except && it.name.equals(name, ignoreCase = true) }
 
     fun deletePreset(name: String) = copy(
         userPresets = userPresets.filter { it.name != name },
         appPresets = appPresets.filterValues { it != name },
+        favourites = favourites - name,
     )
 
     /** [curve] as it is, or would be, called in the library. */
@@ -114,24 +160,29 @@ data class Settings(
             .associate { user ->
                 user.name to generateSequence(2) { it + 1 }.map { "${user.name} $it" }.first(taken::add)
             }
-        return copy(
-            userPresets = userPresets.map { it.copy(name = renamed[it.name] ?: it.name) },
-            appPresets = appPresets.mapValues { renamed[it.value] ?: it.value },
-            tunings = tunings.mapValues { (_, tuning) -> tuning.copy(presetName = renamed[tuning.presetName] ?: tuning.presetName) },
-        )
+        return renamed(renamed)
     }
+
+    /** Applies new preset [names], keyed by the old ones, everywhere a preset is mentioned. */
+    private fun renamed(names: Map<String, String>) = copy(
+        userPresets = userPresets.map { it.copy(name = names[it.name] ?: it.name) },
+        appPresets = appPresets.mapValues { names[it.value] ?: it.value },
+        tunings = tunings.mapValues { (_, tuning) -> tuning.copy(presetName = names[tuning.presetName] ?: tuning.presetName) },
+        favourites = favourites.map { names[it] ?: it }.toSet(),
+    )
 
     private fun sanitized() = copy(
         tunings = tunings.mapValues { it.value.sanitized() },
         userPresets = userPresets.filter { isValidPresetName(it.name) }.distinctBy { it.name }
             .map { it.copy(profile = it.profile.sanitized()) },
+        favourites = favourites.filter { name -> presets.any { it.name == name } }.toSet(),
         library = library.mapNotNull { it.sanitized() }.distinctBy { it.kind to it.name }.take(MAX_LIBRARY),
     )
 
     companion object {
         const val MAIN = "main"
         const val MAX_LIBRARY = 200
-        private const val MAX_NAME = 40
+        const val MAX_NAME = 40
         private val JSON = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
 
         fun isValidPresetName(name: String) =
