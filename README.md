@@ -10,7 +10,7 @@ System-wide audio effects for Android 14 and newer, without root and without scr
 
 Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes sound inside the phone's own audio system, so it never records or reads what you play.
 
-> **Status:** early version, tested on one phone running Android 17. The hearing test, blind A/B and Shizuku setup have not been confirmed on a phone yet.
+> **Status:** early version, tested on the Nothing Phone (3) running Nothing OS 5.0 (Android 17). Other phones and Android versions may behave differently.
 
 ## What it does
 
@@ -138,6 +138,14 @@ Sonara has no internet permission. Diagnostics stay on your phone unless you exp
 - The author of a modified Nothing OS ROM, whose name we do not have: their description of a speaker correction led to Speaker Clean
 
 Sonara contains no code from ViPER4Android, Wavelet, JamesDSP or their forks. It is not affiliated with any project or company named here.
+
+## License
+
+Copyright © 2026 itsyvintsyspider
+
+Sonara is free software under the [GNU General Public License v3.0](LICENSE). You may use, change and share it, but if you share a modified version, you must share its source code under the same license. It comes with no warranty.
+
+The presets, libraries and fonts listed under Credits keep their own licenses.
 
 ## AI disclosure
 
