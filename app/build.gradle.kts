@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.itsyvintsyspider.sonara"
         minSdk = 34
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
     }
     if (signing != null) {
         signingConfigs.create("release") {

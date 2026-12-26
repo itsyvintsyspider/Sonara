@@ -23,12 +23,13 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
 
 ## What it does
 
-- **Simple view:** presets, and Bass, Clarity, Vocals and Loudness controls in dB, each with three modes
-- **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor and limiter
+- **Simple view:** presets, an overall gain slider, and Bass, Clarity, Vocals and Loudness controls in dB, up or down from the middle, each with several modes, plus Dynamic bass and a De-esser
+- **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor, multiband compressor and limiter
 - **Presets:** save, star, rename, reorder and share your own. Switch from Quick Settings or the notification without opening the app
 - **Headphone correction:** search over 6,000 models from AutoEq, offline. The correction stays on underneath every preset, and only on those headphones
 - **New headphones:** Sonara offers to set them up the first time they connect
 - **Quiet listening:** adds a little bass and treble back as you turn the volume down
+- **Reverb and widening:** Room, Hall or Plate reverb, and a wider sound on headphones. Only in Non-Legacy mode
 - **Hold to compare:** hold a button under the curve to hear the original sound
 - **Imports:** ViPER DDC (`.vdc`), impulse responses (`.irs`, `.wav`), AutoEq parametric and graphic EQ, or a `.zip` of several files
 - **Exports:** AutoEq parametric and graphic EQ
@@ -58,7 +59,9 @@ Android's built-in effect can change how loud each frequency is, and control lou
 | ViPER-DDC | DDC import | The file's tone curve, in the same 127 bands. Phase is not reproduced |
 | Convolver | Impulse response import | Tone only. No reverb, echo, timing or stereo effects |
 | ViPER Bass | Bass: Natural, Punchy, Subwoofer | Sonara's own EQ curves, not ViPER's processing |
-| ViPER Clarity | Clarity: Natural, Crisp, Airy | Sonara's own EQ curves, with no added harmonics |
+| ViPER Clarity | Clarity: Natural, Ozone, Hi-Fi | Modes with a similar aim, made with Sonara's own EQ curves and no added harmonics |
+| Reverberation | Reverb: Room, Hall, Plate | Android's own reverb, so the sound depends on the phone |
+| Headphone Surround+ | Widening (headphones) | Android's own effect, simpler than ViPER's. Newer Android versions may drop it |
 | FET Compressor | Compressor | Similar controls, different character |
 | Playback gain control | Loudness, or the compressor | Evens out volume, but does not aim for a set level |
 | Limiter | Limiter | Android's limiter, not ViPER's |
@@ -69,8 +72,7 @@ Android's built-in effect can change how loud each frequency is, and control lou
 | ViPER4Android | Why |
 |---|---|
 | Spectrum Extension, Tube Simulator, AnalogX | They add harmonics, which are new sound |
-| Reverberation | Needs echoes and delay |
-| Field Surround, Differential Surround, Headphone Surround+ | Need delay, or mixing of the left and right channels |
+| Field Surround, Differential Surround | Need delay, or mixing of the left and right channels |
 | Auditory System Protection (Cure) | Crossfeed mixes the left and right channels |
 | Dynamic System | Changes its processing with the music in ways this effect does not offer |
 
