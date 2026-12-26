@@ -44,8 +44,12 @@ class OutputMonitor(context: Context) {
     }.getOrNull()
 
     private fun label(device: AudioDeviceInfo): String = when (device.type) {
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> "Phone speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> PHONE_SPEAKER
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired headphones"
         else -> device.productName?.toString()?.ifBlank { null } ?: "Other output"
+    }
+
+    companion object {
+        const val PHONE_SPEAKER = "Phone speaker"
     }
 }

@@ -104,8 +104,8 @@ class SonaraService : Service() {
             combine(
                 settings, tracker, sonara.output.current, playbackTick, sonara.engine.controlChanges,
             ) { s, t, output, _, _ -> Triple(s, t, output) }.collectLatest { (s, t, output) ->
-                val targets = planTargets(s.enabled && !s.bypassed, s.mode, s.selectedApps, t.known)
-                val wanted = targets.associateWith { s.profileFor(output, it.packageName).toParams(s.muffleTest) }
+                val targets = planTargets(s.enabled && !s.bypassed && !s.paused, s.mode, s.selectedApps, t.known)
+                val wanted = targets.associateWith { (s.trial ?: s.profileFor(output, it.packageName)).toParams(s.muffleTest) }
                 sonara.engine.apply(wanted)
                 // After an update or crash, Android refuses new effects until it has cleared the old process's one.
                 for (wait in RETRY_WAITS_MS) {

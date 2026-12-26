@@ -40,6 +40,7 @@ object SonaraIcons {
     val Route = icon("M4 12H10M10 12L15 6H20M10 12L15 18H20")
     val Output = icon("M4 15V12A8 8 0 0 1 20 12V15M4 14H7V20H4ZM17 14H20V20H17Z")
     val Backup = icon("M12 4V15M8 11L12 15L16 11M4 19H20")
+    val Hearing = icon("M7 9A5.5 5.5 0 0 1 18 9C18 13 14 13.5 14 17A3 3 0 0 1 8.5 18.5M10 9A2.5 2.5 0 0 1 15 9C15 11 13 11 12.5 13")
     val Help = icon("M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 11V16M12 7.5H12.01")
 
     private fun icon(path: String, mirrored: Boolean = false) = ImageVector.Builder(

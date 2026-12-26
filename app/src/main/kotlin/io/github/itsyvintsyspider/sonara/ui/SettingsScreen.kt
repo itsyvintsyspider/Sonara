@@ -55,6 +55,13 @@ fun SettingsScreen(
                 update { it.copy(uiMode = mode) }
             }
         }
+        SectionCard("Listening tests", SonaraIcons.Hearing) {
+            Text("Hearing test makes a preset for your ears and headphones. Blind A/B shows which of two sounds you really prefer.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ open(Screen.HEARING) }) { Text("Hearing test") }
+                OutlinedButton({ open(Screen.BLIND) }) { Text("Blind A/B") }
+            }
+        }
         SectionCard("Mode", SonaraIcons.Route) {
             ChoiceRow(Mode.entries, settings.mode, { if (it == Mode.LEGACY) "Legacy" else "Non-Legacy" }) { mode ->
                 update { it.copy(mode = mode) }

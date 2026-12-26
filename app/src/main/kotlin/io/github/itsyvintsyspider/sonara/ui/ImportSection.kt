@@ -49,8 +49,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val STARTER_KIT = "https://github.com/JackHack96/EasyEffects-Presets/archive/HEAD.zip"
-
 @Composable
 fun ImportSection(profile: AudioProfile, store: SettingsStore, edit: Edit) {
     val context = LocalContext.current
@@ -60,10 +58,9 @@ fun ImportSection(profile: AudioProfile, store: SettingsStore, edit: Edit) {
     LibraryCard("ViPER DDC", SonaraIcons.Output, "Headphone corrections from .vdc files.", CurveKind.DDC, profile, store, edit)
     LibraryCard(
         "Impulse response", SonaraIcons.Effects,
-        "Tone from .irs or .wav files. Reverb, echo and stereo effects are not included. " +
-            "To try some, tap Get starter kit, then add the downloaded .zip here. It comes from JackHack96's EasyEffects-Presets on GitHub.",
+        "Tone from .irs or .wav files. Reverb, echo and stereo effects are not included.",
         CurveKind.IRS, profile, store, edit,
-    ) { OutlinedButton({ openPage(STARTER_KIT) }) { Text("Get starter kit") } }
+    )
     LibraryCard(
         "AutoEq", SonaraIcons.Curve,
         "Headphone corrections from AutoEq. Parametric files replace the filters in Parametric EQ; graphic files are listed here.",

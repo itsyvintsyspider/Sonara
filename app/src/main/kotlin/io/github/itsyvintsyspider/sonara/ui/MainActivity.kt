@@ -30,7 +30,7 @@ import io.github.itsyvintsyspider.sonara.engine.SonaraService
 import io.github.itsyvintsyspider.sonara.setup.permissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 
-enum class Screen { HOME, SETUP, CHOOSE_VIEW, APPS, SETTINGS, LOOK, DIAGNOSTICS }
+enum class Screen { HOME, SETUP, CHOOSE_VIEW, APPS, SETTINGS, LOOK, DIAGNOSTICS, HEARING, BLIND }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +100,8 @@ private fun SonaraRoot() {
                 Screen.APPS -> AppsScreen(settings, store::update, back)
                 Screen.SETTINGS -> SettingsScreen(settings, output, store::update, open, back)
                 Screen.LOOK -> LookScreen(settings.look, { look -> store.update { it.copy(look = look) } }, back)
+                Screen.HEARING -> HearingScreen(settings, output, store, back)
+                Screen.BLIND -> BlindTestScreen(settings, output, store, back)
                 Screen.DIAGNOSTICS -> DiagnosticsScreen(settings, permissions, store::update, back)
             }
         }

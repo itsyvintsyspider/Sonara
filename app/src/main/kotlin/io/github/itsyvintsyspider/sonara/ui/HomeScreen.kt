@@ -178,7 +178,7 @@ private fun ResponseCard(advanced: Boolean, tuning: Tuning, store: SettingsStore
 
 /** Runs [action] now, or after asking when it would replace edits made in Advanced. */
 @Composable
-private fun rememberEditGuard(tuning: Tuning): (action: () -> Unit) -> Unit {
+fun rememberEditGuard(tuning: Tuning): (action: () -> Unit) -> Unit {
     var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
     waiting?.let { action ->
         ConfirmDialog(

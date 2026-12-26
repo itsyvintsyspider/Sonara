@@ -46,6 +46,10 @@ data class Settings(
     val library: List<ImportedCurve> = emptyList(),
     /** Not saved, so a forgotten test cannot leave the sound dull after a restart. */
     @Transient val muffleTest: Boolean = false,
+    /** Not saved: lifts all effects while the hearing test plays its tones. */
+    @Transient val paused: Boolean = false,
+    /** Not saved: replaces every app's sound during a blind test. */
+    @Transient val trial: AudioProfile? = null,
 ) {
     val presets: List<Preset> get() = BUILT_IN_PRESETS + userPresets
 
