@@ -1,13 +1,17 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,13 +20,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.itsyvintsyspider.sonara.BuildConfig
 import io.github.itsyvintsyspider.sonara.core.AttachState
 import io.github.itsyvintsyspider.sonara.core.DiagnosticsInput
 import io.github.itsyvintsyspider.sonara.core.EffectStatus
+import io.github.itsyvintsyspider.sonara.core.ISSUES_URL
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.diagnosticsReport
+import io.github.itsyvintsyspider.sonara.core.newIssueUrl
 import io.github.itsyvintsyspider.sonara.engine.EffectEngine
 import io.github.itsyvintsyspider.sonara.setup.PermissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
@@ -70,12 +77,23 @@ fun DiagnosticsScreen(
                 settings.muffleTest,
             ) { on -> update { it.copy(muffleTest = on) } }
         }
+        SectionCard("Found a problem?", SonaraIcons.Help) {
+            Text(
+                "Opens a new issue on GitHub in your browser, with the report below filled in. Add what went wrong, then submit it. " +
+                    "Issues are public, and you need a free GitHub account.",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ context.reportIssue(report) }) { Text("Report on GitHub") }
+                OutlinedButton({ context.openPage(ISSUES_URL) }) { Text("See issues") }
+            }
+            Text("The report is also copied, in case you need to paste it.", style = MaterialTheme.typography.bodySmall)
+        }
         SectionCard("Report") {
             Text("This is exactly what will be shared. App names are left out.")
             SelectionContainer {
                 Text(report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
-            Button({ context.share(report) }) { Text("Share report") }
+            OutlinedButton({ context.share(report) }) { Text("Share report") }
         }
     }
 }
@@ -100,6 +118,16 @@ fun StatusList(statuses: List<EffectStatus>, showActive: Boolean = true) {
 fun Context.appLabel(packageName: String) = runCatching {
     packageManager.getApplicationInfo(packageName, 0).loadLabel(packageManager).toString()
 }.getOrDefault(packageName)
+
+private fun Context.reportIssue(report: String) {
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sonara report", report))
+    openPage(newIssueUrl(report))
+}
+
+private fun Context.openPage(url: String) {
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+        .onFailure { Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show() }
+}
 
 private fun Context.share(report: String) = startActivity(
     Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), null),

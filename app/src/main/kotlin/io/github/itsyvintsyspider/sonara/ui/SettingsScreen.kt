@@ -103,6 +103,7 @@ fun SettingsScreen(
         BackupCard(settings, update)
         NotificationCard()
         SectionCard("Help", SonaraIcons.Help) {
+            Text("Something not working? Report it from Diagnostics.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ open(Screen.SETUP) }) { Text("Permissions") }
                 OutlinedButton({ open(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
