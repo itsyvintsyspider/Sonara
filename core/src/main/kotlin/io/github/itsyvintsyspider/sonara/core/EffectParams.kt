@@ -32,8 +32,10 @@ data class LimiterParams(
 data class EffectParams(
     val left: ChannelParams,
     val right: ChannelParams,
-    val compressor: CompressorParams,
+    val dynamics: DynamicsParams,
     val limiter: LimiterParams,
+    /** Has its own fades in the engine, so it does not take part in [towards]. */
+    val space: Space = Space(),
 ) {
     /** Mono and surround channels get the average of left and right. */
     fun channel(index: Int, count: Int): ChannelParams = when {
@@ -47,7 +49,7 @@ data class EffectParams(
         if (f == 1f) return target
         return EffectParams(
             left.towards(target.left, f), right.towards(target.right, f),
-            compressor.towards(target.compressor, f), limiter.towards(target.limiter, f),
+            dynamics.towards(target.dynamics, f), limiter.towards(target.limiter, f), target.space,
         )
     }
 
@@ -93,7 +95,7 @@ val AudioProfile.effectivePreampDb: Float get() = preampDb - if (autoHeadroom) e
 
 /** How far the loudest possible peak is pushed above the original, before the limiter. */
 val AudioProfile.boostDb: Float
-    get() = effectivePreampDb + eqPeakDb() + if (compressor.enabled) compressor.gainDb else 0f
+    get() = effectivePreampDb + eqPeakDb() + dynamics().bands.maxOf { it.gainDb }
 
 const val BIG_BOOST_DB = 6f
 
@@ -114,14 +116,12 @@ fun AudioProfile.toParams(muffle: Boolean = false): EffectParams {
     }
     return EffectParams(
         channel(Side.LEFT), channel(Side.RIGHT),
-        compressor.run {
-            if (enabled) CompressorParams(attackMs, releaseMs, ratio, thresholdDb, kneeDb, gainDb)
-            else CompressorParams(attackMs, releaseMs, 1f, thresholdDb, kneeDb, 0f)
-        },
+        dynamics(),
         limiter.run {
             if (enabled) LimiterParams(attackMs, releaseMs, ratio, thresholdDb, gainDb)
             else LimiterParams(attackMs, releaseMs, 1f, 0f, 0f)
         },
+        space,
     )
 }
 

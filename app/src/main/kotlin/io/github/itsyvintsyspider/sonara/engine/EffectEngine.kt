@@ -4,11 +4,13 @@ import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
 import android.os.SystemClock
 import io.github.itsyvintsyspider.sonara.core.AttachState
-import io.github.itsyvintsyspider.sonara.core.CompressorParams
+import io.github.itsyvintsyspider.sonara.core.Band
+import io.github.itsyvintsyspider.sonara.core.DynamicsParams
 import io.github.itsyvintsyspider.sonara.core.EffectParams
 import io.github.itsyvintsyspider.sonara.core.EffectStatus
 import io.github.itsyvintsyspider.sonara.core.GLOBAL_SESSION
 import io.github.itsyvintsyspider.sonara.core.LimiterParams
+import io.github.itsyvintsyspider.sonara.core.Space
 import io.github.itsyvintsyspider.sonara.core.Target
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -23,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** Owns every AudioEffect in the app: creation, gain ramps, failures, release and status. */
 class EffectEngine {
-    private class Attached(val target: Target, val effect: DynamicsProcessing) {
+    private class Attached(val target: Target, val effect: DynamicsProcessing, val space: SpaceEffects?) {
         /** What the effect is playing right now; lags the requested settings during a ramp. */
         var params = EffectParams.NEUTRAL
 
@@ -41,6 +43,9 @@ class EffectEngine {
     private val _events = MutableStateFlow<List<String>>(emptyList())
     val events: StateFlow<List<String>> = _events.asStateFlow()
 
+    private val _spaceReport = MutableStateFlow(SpaceReport())
+    val spaceReport: StateFlow<SpaceReport> = _spaceReport.asStateFlow()
+
     private val _controlChanges = MutableStateFlow(0)
 
     /** Changes when control is lost or regained; apply again to restore settings and refresh the status. */
@@ -54,6 +59,7 @@ class EffectEngine {
         }
         val leaving = attached.values.filter { it.target !in targets }
         ramp(leaving.associateWith { EffectParams.NEUTRAL })
+        leaving.forEach { it.space?.apply(Space()) }
         leaving.forEach(::release)
 
         attached.values.toList().forEach(::dropIfDead)
@@ -65,18 +71,24 @@ class EffectEngine {
             current.filter { it.target.sessionId !in attached }
                 .map { EffectStatus(it.target, AttachState.FAILED, "stopped responding") })
             .sortedBy { it.target.sessionId }
+
+        val reports = attached.values.toList().mapNotNull { it.space?.apply(wanted.getValue(it.target).space) }
+        _spaceReport.value = SpaceReport(reports.firstNotNullOfOrNull { it.reverb }, reports.firstNotNullOfOrNull { it.widening })
     }
 
     suspend fun releaseAll() = mutex.withLock {
         attached.values.toList().forEach(::release)
         _statuses.value = emptyList()
+        _spaceReport.value = SpaceReport()
     }
 
     private fun attach(target: Target): EffectStatus? {
         var effect: DynamicsProcessing? = null
         return try {
             effect = DynamicsProcessing(PRIORITY, target.sessionId, config())
-            val item = Attached(target, effect)
+            // Android allows neither of these on the whole output, only on single apps.
+            val space = if (target.sessionId == GLOBAL_SESSION) null else SpaceEffects(target.sessionId, ::log)
+            val item = Attached(target, effect, space)
             effect.setControlStatusListener { _, granted -> onControlChanged(item, granted) }
             val result = effect.setEnabled(true)
             check(result == AudioEffect.SUCCESS) { "enable returned $result" }
@@ -92,6 +104,7 @@ class EffectEngine {
 
     private fun release(item: Attached) {
         attached.remove(item.target.sessionId)
+        item.space?.release()
         item.effect.setControlStatusListener(null)
         runCatching { item.effect.setEnabled(false) }
         item.effect.release()
@@ -115,7 +128,7 @@ class EffectEngine {
 
     /** Timed by the clock, because sending 127 bands takes a while on some phones. */
     private suspend fun ramp(goals: Map<Attached, EffectParams>) {
-        val moving = goals.filter { (item, goal) -> item.stale || item.params != goal }
+        val moving = goals.filter { (item, goal) -> item.stale || item.params.copy(space = goal.space) != goal }
             .map { (item, goal) -> Triple(item, item.params, goal) }
         if (moving.isEmpty()) return
         val began = SystemClock.elapsedRealtime()
@@ -156,9 +169,16 @@ class EffectEngine {
             if (gainChanged && !gainFirst) effect.setInputGainbyChannel(index, to.gainDb)
         }
         if (all || next.limiter != last.limiter) effect.setLimiterAllChannelsTo(limiter(next.limiter))
-        if (all || next.compressor != last.compressor) effect.setMbcBandAllChannelsTo(0, compressor(next.compressor))
+        // Moving the bands makes Android forget the level it was compressing, so they must be idle at that moment.
+        if (next.dynamics.split != last.dynamics.split) writeBands(effect, last.dynamics, last.dynamics.idle(), all)
+        writeBands(effect, last.dynamics, next.dynamics, all || next.dynamics.split != last.dynamics.split)
         item.params = next
     }
+
+    private fun writeBands(effect: DynamicsProcessing, last: DynamicsParams, next: DynamicsParams, all: Boolean) =
+        next.bands.indices.forEach { band ->
+            if (all || next.bands[band] != last.bands[band]) effect.setMbcBandAllChannelsTo(band, compressor(next, band))
+        }
 
     /** Reads the settings back, because some devices accept an effect and then ignore it. */
     private fun check(item: Attached): EffectStatus = try {
@@ -169,6 +189,9 @@ class EffectEngine {
             abs(effect.getInputGainByChannelIndex(index) - sent.gainDb) < 0.1f &&
                 sent.bandsDb.indices.step(BANDS_BETWEEN_CHECKS).all { band ->
                     abs(effect.getPreEqBandByChannelIndex(index, band).gain - sent.bandsDb[band]) < 0.1f
+                } &&
+                item.params.dynamics.bands.withIndex().all { (band, sentBand) ->
+                    abs(effect.getMbcBandByChannelIndex(index, band).postGain - sentBand.gainDb) < 0.1f
                 }
         }
         val state = when {
@@ -191,10 +214,11 @@ class EffectEngine {
         val neutral = EffectParams.NEUTRAL
         val eq = DynamicsProcessing.Eq(true, true, EffectParams.BAND_COUNT)
         repeat(EffectParams.BAND_COUNT) { eq.setBand(it, eqBand(it, 0f)) }
-        val compressor = DynamicsProcessing.Mbc(true, true, 1).apply { setBand(0, compressor(neutral.compressor)) }
+        val compressor = DynamicsProcessing.Mbc(true, true, Band.entries.size)
+        repeat(Band.entries.size) { compressor.setBand(it, compressor(neutral.dynamics, it)) }
         return DynamicsProcessing.Config.Builder(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
-            true, EffectParams.BAND_COUNT, true, 1, false, 0, true,
+            true, EffectParams.BAND_COUNT, true, Band.entries.size, false, 0, true,
         )
             .setPreferredFrameDuration(EffectParams.FRAME_MS)
             .setPreEqAllChannelsTo(eq)
@@ -206,10 +230,12 @@ class EffectEngine {
     private fun eqBand(band: Int, gainDb: Float) =
         DynamicsProcessing.EqBand(true, EffectParams.BAND_EDGES_HZ[band], gainDb)
 
-    /** One band across the whole range, with the noise gate out of reach. */
-    private fun compressor(p: CompressorParams) = DynamicsProcessing.MbcBand(
-        true, FULL_RANGE_HZ, p.attackMs, p.releaseMs, p.ratio, p.thresholdDb, p.kneeDb, -200f, 1f, 0f, p.gainDb,
-    )
+    /** With the noise gate out of reach. */
+    private fun compressor(dynamics: DynamicsParams, band: Int) = dynamics.bands[band].let { p ->
+        DynamicsProcessing.MbcBand(
+            true, dynamics.edgeHz(band), p.attackMs, p.releaseMs, p.ratio, p.thresholdDb, p.kneeDb, -200f, 1f, 0f, p.gainDb,
+        )
+    }
 
     /** All channels share link group 0, so limiting does not shift the stereo image. */
     private fun limiter(p: LimiterParams) =
@@ -236,7 +262,6 @@ class EffectEngine {
         private const val MIN_STEP = 0.04f
         private const val MAX_STEP = 0.2f
         private const val BANDS_BETWEEN_CHECKS = 14
-        private const val FULL_RANGE_HZ = 24000f
         private const val MAX_EVENTS = 50
 
         fun isSupported(): Boolean = runCatching {

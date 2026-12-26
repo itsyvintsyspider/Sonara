@@ -58,27 +58,36 @@ fun matchLoudness(first: AudioProfile, second: AudioProfile): Pair<AudioProfile,
 internal fun AudioProfile.loudnessChangeDb(): Double {
     val params = toParams()
     val curve = EqCurve(this)
-    fun side(side: Side, channel: ChannelParams): Double {
+    val dynamics = params.dynamics
+    /** Power in each compressor band after the EQ, where 1 is all of the original music. */
+    fun side(side: Side, channel: ChannelParams): DoubleArray {
         var total = 0.0
-        var changed = 0.0
+        val changed = DoubleArray(dynamics.bands.size)
         // The grid is evenly spaced by ear, where music has about equal power in each step.
         ImportedCurve.GRID_HZ.forEach { hz ->
-            val weight = 1 / (1 + (120 / hz).pow(4)) / (1 + (hz / 6000).pow(2))
+            val weight = musicWeight(hz)
             total += weight
-            changed += weight * 10.0.pow(curve.db(hz, side) / 10)
+            val band = changed.indices.first { hz <= dynamics.edgeHz(it) }
+            changed[band] += weight * 10.0.pow(curve.db(hz, side) / 10)
         }
-        return changed / total * 10.0.pow(channel.gainDb / 10.0)
+        return DoubleArray(changed.size) { changed[it] / total * 10.0.pow(channel.gainDb / 10.0) }
     }
-    val eq = 10 * log10((side(Side.LEFT, params.left) + side(Side.RIGHT, params.right)) / 2)
-    val over = max(0.0, MUSIC_DB + eq - params.compressor.thresholdDb)
-    return eq - over * (1 - 1 / params.compressor.ratio) + params.compressor.gainDb + params.limiter.gainDb
+    val left = side(Side.LEFT, params.left)
+    val right = side(Side.RIGHT, params.right)
+    val power = dynamics.bands.indices.filter { left[it] + right[it] > 0 }.sumOf {
+        val band = dynamics.bands[it]
+        val eq = 10 * log10((left[it] + right[it]) / 2)
+        val over = max(0.0, MUSIC_DB + eq - band.thresholdDb)
+        10.0.pow((eq - over * (1 - 1 / band.ratio) + band.gainDb) / 10)
+    }
+    return 10 * log10(power) + params.limiter.gainDb
 }
 
 /** Average level of modern music, in dB below full scale. */
 private const val MUSIC_DB = -14.0
 
 /** Cuts after the limiter, so the compressor and limiter keep working as before. */
-private fun AudioProfile.quieter(db: Double): AudioProfile {
+internal fun AudioProfile.quieter(db: Double): AudioProfile {
     // A switched-off limiter ignores its gain; at 0 dB it only acts on what would clip anyway.
     val stage = if (limiter.enabled) limiter else Limiter(thresholdDb = 0f, gainDb = 0f)
     val after = db.toFloat().coerceAtMost(stage.gainDb - Limiter.GAIN_DB.start)

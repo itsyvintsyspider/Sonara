@@ -1,6 +1,8 @@
 package io.github.itsyvintsyspider.sonara.core
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -71,8 +73,11 @@ data class AudioProfile(
     val filters: List<EqFilter> = emptyList(),
     val compressor: Compressor = Compressor(),
     val limiter: Limiter = Limiter(),
+    /** A compressor for each [Band], next to the full range one above. */
+    val bands: List<Compressor> = Band.entries.map { it.default },
     /** At most one of each kind. */
     val imports: List<ImportedCurve> = emptyList(),
+    val space: Space = Space(),
 ) {
     fun sanitized() = AudioProfile(
         preampDb.within(PREAMP_DB, 0f),
@@ -82,7 +87,9 @@ data class AudioProfile(
         filters.take(MAX_FILTERS).map { it.sanitized() },
         compressor.sanitized(),
         limiter.sanitized(),
+        Band.entries.map { bands.getOrElse(it.ordinal) { _ -> it.default }.sanitized() },
         imports.mapNotNull { it.sanitized() }.distinctBy { it.kind },
+        space.sanitized(),
     )
 
     companion object {
@@ -116,12 +123,27 @@ enum class BassMode(override val label: String, override val detail: String, int
 /** [filters] are the gains at the top of the slider. */
 @Serializable
 enum class ClarityMode(override val label: String, override val detail: String, internal val filters: List<EqFilter>) : SliderMode {
-    NATURAL("Natural", "More sparkle and detail", listOf(EqFilter(FilterType.HIGH_SHELF, 6000, 6f, 0.7f))),
-    CRISP(
-        "Crisp", "Sharp, forward detail",
-        listOf(EqFilter(FilterType.PEAK, 3500, 4f, 1f), EqFilter(FilterType.HIGH_SHELF, 6000, 9f, 0.7f)),
+    // Two wide shelves that add up to a steady climb, like sharpening a picture.
+    NATURAL(
+        "Natural", "Sharpens detail, more the higher it gets",
+        listOf(EqFilter(FilterType.HIGH_SHELF, 2500, 4f, 0.5f), EqFilter(FilterType.HIGH_SHELF, 8000, 9f, 0.5f)),
     ),
-    AIRY("Airy", "Strong shimmer at the very top", listOf(EqFilter(FilterType.HIGH_SHELF, 10000, 12f, 0.7f)));
+
+    // The saved names are those of the modes these two replaced.
+    @SerialName("AIRY")
+    OZONE(
+        "Ozone", "Open and airy at the very top, voices stay as they are",
+        listOf(EqFilter(FilterType.HIGH_SHELF, 9000, 13f, 0.8f)),
+    ),
+
+    @SerialName("CRISP")
+    HI_FI(
+        "Hi-Fi", "Bright and lively, with a little extra bass to balance it",
+        listOf(
+            EqFilter(FilterType.LOW_SHELF, 110, 3f, 0.7f), EqFilter(FilterType.PEAK, 4000, 3f, 0.8f),
+            EqFilter(FilterType.HIGH_SHELF, 7000, 11f, 0.6f),
+        ),
+    );
 
     override val maxDb get() = filters.maxOf { it.gainDb }
 }
@@ -148,9 +170,14 @@ enum class VocalsMode(override val label: String, override val detail: String, i
     override val maxDb get() = filters.maxOf { it.gainDb }
 }
 
-/** [compressor] is the setting at the top of the slider. */
+/** [compressor], or [bands] with one for each [Band], is the setting at the top of the slider. */
 @Serializable
-enum class LoudnessMode(override val label: String, override val detail: String, internal val compressor: Compressor) : SliderMode {
+enum class LoudnessMode(
+    override val label: String,
+    override val detail: String,
+    internal val compressor: Compressor,
+    internal val bands: List<Compressor> = emptyList(),
+) : SliderMode {
     NATURAL(
         "Natural", "Makes quiet parts easier to hear",
         Compressor(enabled = true, ratio = 3f, thresholdDb = -24f, kneeDb = 10f, gainDb = 8f),
@@ -162,54 +189,116 @@ enum class LoudnessMode(override val label: String, override val detail: String,
     NIGHT(
         "Night", "Quiet parts come up, loud parts come down",
         Compressor(enabled = true, attackMs = 10f, releaseMs = 400f, ratio = 6f, thresholdDb = -34f, kneeDb = 10f, gainDb = 12f),
+    ),
+    SPEECH(
+        "Speech", "Lifts quiet voices and holds back booming bass, for films at night",
+        Compressor(),
+        listOf(
+            Compressor(enabled = true, releaseMs = 300f, ratio = 6f, thresholdDb = -38f, kneeDb = 10f, gainDb = 6f),
+            Compressor(enabled = true, attackMs = 10f, releaseMs = 300f, ratio = 5f, thresholdDb = -36f, kneeDb = 10f, gainDb = 12f),
+            Compressor(enabled = true, attackMs = 5f, releaseMs = 200f, ratio = 5f, thresholdDb = -44f, kneeDb = 10f, gainDb = 9f),
+            Compressor(enabled = true, attackMs = 5f, releaseMs = 200f, ratio = 5f, thresholdDb = -50f, kneeDb = 10f, gainDb = 6f),
+        ),
     );
 
-    override val maxDb get() = compressor.gainDb
+    override val maxDb get() = maxOf(compressor.gainDb, bands.maxOfOrNull { it.gainDb } ?: 0f)
 }
 
-/** The Simple screen's sliders, each 0 to 100 percent of its mode's full strength. */
+/**
+ * What the Simple screen's sliders add to a preset, in percent of their mode's full strength. Below zero they take away
+ * what the mode would add, and loudness only turns the sound down. Tones reach 200, as a preset can start at one end
+ * of the slider and be moved to the other.
+ */
 @Serializable
 data class Sliders(
+    /** In dB, unlike the rest. */
+    val gain: Float = 0f,
     val bass: Float = 0f,
     val clarity: Float = 0f,
     val vocals: Float = 0f,
     val loudness: Float = 0f,
+    /** The preset has a compressor of its own, and the loudness slider was moved down to where it does nothing. */
+    val loudnessOff: Boolean = false,
+    val dynamicBass: Float = 0f,
+    val deEsser: Float = 0f,
     val bassMode: BassMode = BassMode.NATURAL,
     val clarityMode: ClarityMode = ClarityMode.NATURAL,
     val vocalsMode: VocalsMode = VocalsMode.NATURAL,
     val loudnessMode: LoudnessMode = LoudnessMode.NATURAL,
+    /** Null keeps the reverb and widening of the preset. */
+    val space: Space? = null,
 ) {
     fun sanitized() = copy(
-        bass = bass.within(0f..100f, 0f), clarity = clarity.within(0f..100f, 0f),
-        vocals = vocals.within(0f..100f, 0f), loudness = loudness.within(0f..100f, 0f),
+        gain = gain.within(-36f..36f, 0f), bass = bass.within(TONE, 0f), clarity = clarity.within(TONE, 0f),
+        vocals = vocals.within(TONE, 0f), loudness = loudness.within(-100f..100f, 0f),
+        dynamicBass = dynamicBass.within(0f..100f, 0f), deEsser = deEsser.within(0f..100f, 0f),
+        space = space?.sanitized(),
     )
 
     private fun filters(): List<EqFilter> =
         listOf(bass to bassMode.filters, clarity to clarityMode.filters, vocals to vocalsMode.filters)
-            .flatMap { (percent, filters) -> filters.map { it.copy(gainDb = share(percent, it.gainDb)) } }
+            .flatMap { (percent, filters) ->
+                // Going down only cuts, so that less of one thing never means more of another.
+                filters.filter { percent > 0 || it.gainDb > 0 }.map { it.copy(gainDb = share(percent, it.gainDb).within(EqFilter.GAIN_DB, 0f)) }
+            }
             .filter { it.gainDb != 0f }
 
-    private fun compressor() = loudnessMode.compressor.let {
-        it.copy(ratio = 1f + share(loudness, it.ratio - 1), gainDb = share(loudness, it.gainDb))
+    private fun Compressor.scaled(percent: Float) = copy(ratio = 1f + share(percent, ratio - 1), gainDb = share(percent, gainDb))
+
+    private fun bands(): List<Pair<Band, Compressor>> = buildList {
+        if (loudness > 0) Band.entries.zip(loudnessMode.bands) { band, c -> add(band to c.scaled(loudness)) }
+        if (dynamicBass > 0) add(Band.BASS to DYNAMIC_BASS.scaled(dynamicBass))
+        // Turning it up also catches softer "s" sounds.
+        if (deEsser > 0) add(Band.TREBLE to DE_ESSER.scaled(deEsser).copy(thresholdDb = -20f - share(deEsser, 10f)))
     }
 
-    fun applyTo(base: AudioProfile) = base.copy(
+    private val quieterDb: Float get() = if (loudness < 0) abs(share(loudness, loudnessMode.maxDb)) else 0f
+
+    fun applyTo(base: AudioProfile): AudioProfile = base.copy(
+        preampDb = (base.preampDb + gain).within(AudioProfile.PREAMP_DB, 0f),
         filters = (base.filters + filters()).take(AudioProfile.MAX_FILTERS),
-        compressor = if (loudness > 0) compressor() else base.compressor,
-    )
+        compressor = when {
+            loudness > 0 -> loudnessMode.compressor.scaled(loudness)
+            loudnessOff -> base.compressor.copy(enabled = false)
+            else -> base.compressor
+        },
+        bands = bands().fold(base.bands) { all, (band, compressor) -> all.with(band, compressor) },
+        space = space ?: base.space,
+    ).let { if (quieterDb > 0) it.quieter(quieterDb.toDouble()) else it }
 
     /** What the sliders added, in Advanced terms. */
     fun describe(): List<String> = filters().map {
         "${it.type.label} at ${it.frequencyHz} Hz, ${if (it.gainDb > 0) "+" else ""}${it.gainDb} dB"
     } + listOfNotNull(
-        compressor().takeIf { loudness > 0 }?.let { "Compressor at ${it.ratio}:1 with +${it.gainDb} dB gain" },
-    )
+        "Preamp, ${if (gain > 0) "+" else ""}$gain dB".takeIf { gain != 0f },
+        "Volume, -$quieterDb dB".takeIf { quieterDb > 0 },
+        "Compressor of the preset turned off".takeIf { loudnessOff && loudness <= 0 },
+        loudnessMode.compressor.scaled(loudness).takeIf { loudness > 0 && it.enabled }?.let { "Compressor at ${it.describe()}" },
+    ) + bands().map { (band, compressor) -> "${band.label} compressor at ${compressor.describe()}" } +
+        space?.describe().orEmpty()
+
+    private fun Compressor.describe() = "$ratio:1" + if (gainDb > 0) " with +$gainDb dB gain" else ""
 
     private fun share(percent: Float, max: Float) = (percent * max / 10).roundToInt() / 10f
+
+    companion object {
+        /** For the slider. A preset with a preamp of its own may need more to get there. */
+        val GAIN_DB = -12f..12f
+        private val TONE = -200f..200f
+
+        /** Adds bass to quiet music, and nothing to bass that is already strong. */
+        private val DYNAMIC_BASS = Compressor(enabled = true, releaseMs = 250f, ratio = 1.8f, thresholdDb = -32f, kneeDb = 8f, gainDb = 8f)
+        private val DE_ESSER = Compressor(enabled = true, attackMs = 1f, releaseMs = 60f, ratio = 6f, kneeDb = 6f)
+    }
 }
 
 @Serializable
-data class Preset(val name: String, val profile: AudioProfile)
+data class Preset(val name: String, val profile: AudioProfile, val simple: SimpleSound? = null) {
+    constructor(name: String, tuning: Tuning) :
+        this(name, tuning.profile, SimpleSound(tuning.base, tuning.sliders).takeIf { tuning.custom == null && tuning.sliders != Sliders() })
+
+    fun sanitized() = Preset(name, profile.sanitized(), simple?.sanitized())
+}
 
 val BUILT_IN_PRESETS: List<Preset> = listOf(
     Preset("Flat", AudioProfile()),

@@ -12,7 +12,7 @@ class EffectParamsTest {
         val params = AudioProfile().toParams()
         assertEquals(0f, params.left.gainDb)
         assertTrue(params.left.bandsDb.all { it == 0f })
-        assertEquals(1f, params.compressor.ratio)
+        assertTrue(params.dynamics.bands.all { it.ratio == 1f && it.gainDb == 0f })
         assertEquals(10f, params.limiter.ratio)
     }
 
@@ -97,5 +97,63 @@ class EffectParamsTest {
         val old = json.replace(Regex(""",\s*"\w+Mode":\s*"NATURAL""""), "").replace("40.0", "40").replace("30.0", "30")
         assertTrue("bassMode" !in old && Regex(""""bass":\s*40\b(?!\.)""").containsMatchIn(old))
         assertEquals(Sliders(bass = 40f, clarity = 30f), Settings.fromJson(old)!!.tuning(null).sliders)
+    }
+
+    @Test
+    fun `sliders below zero only ever take away`() {
+        fun all(percent: Float) = BassMode.entries.map { Sliders(bass = percent, bassMode = it) } +
+            ClarityMode.entries.map { Sliders(clarity = percent, clarityMode = it) } +
+            VocalsMode.entries.map { Sliders(vocals = percent, vocalsMode = it) }
+        for (percent in listOf(-100f, -40f, -5f)) all(percent).forEach { sliders ->
+            assertEquals(sliders, sliders.sanitized())
+            val profile = sliders.applyTo(AudioProfile())
+            val curve = EqCurve(profile)
+            assertTrue(profile.filters.isNotEmpty() && profile.filters.all { it.gainDb < 0 }, "$sliders")
+            // Steep shelves bend up a little next to their slope, too little to hear.
+            assertTrue(EffectParams.BAND_CENTRES_HZ.maxOf { curve.db(it, Side.LEFT) } < 0.5, "$sliders")
+            assertEquals(profile, profile.sanitized())
+        }
+    }
+
+    @Test
+    fun `loudness below zero turns down by the amount shown, without compressing`() {
+        for (mode in LoudnessMode.entries) for (percent in listOf(-100f, -50f, -10f)) {
+            val quiet = Sliders(loudness = percent, loudnessMode = mode).applyTo(AudioProfile())
+            assertEquals(mode.maxDb * percent / 100.0, quiet.loudnessChangeDb(), 0.06, "$mode at $percent")
+            assertTrue(quiet.toParams().dynamics.bands.all { it.ratio == 1f })
+            assertEquals(quiet, quiet.sanitized())
+        }
+        val loudPreset = BUILT_IN_PRESETS.first { it.profile.compressor.enabled }.profile
+        val quieter = Sliders(loudness = -100f).applyTo(loudPreset)
+        assertEquals(-8.0, quieter.loudnessChangeDb() - loudPreset.loudnessChangeDb(), 0.1)
+    }
+
+    @Test
+    fun `clarity modes lift what they promise, and old mode names still load`() {
+        fun db(mode: ClarityMode, hz: Double) = EqCurve(Sliders(clarity = 100f, clarityMode = mode).applyTo(AudioProfile())).db(hz, Side.LEFT)
+        val climb = listOf(1000.0, 2000.0, 4000.0, 8000.0, 16000.0).map { db(ClarityMode.NATURAL, it) }
+        climb.zipWithNext { a, b -> assertTrue(b > a + 0.5, "$climb") }
+        assertTrue(db(ClarityMode.OZONE, 2000.0) < 0.6 && db(ClarityMode.OZONE, 16000.0) > 10)
+        assertTrue(db(ClarityMode.HI_FI, 50.0) > 2 && db(ClarityMode.HI_FI, 700.0) < 2.5 && db(ClarityMode.HI_FI, 12000.0) > 7)
+        fun load(name: String) = Settings.fromJson("""{"tunings":{"main":{"sliders":{"clarity":50,"clarityMode":"$name"}}}}""")!!
+            .tunings.getValue("main").sliders.clarityMode
+        assertEquals(listOf(ClarityMode.NATURAL, ClarityMode.HI_FI, ClarityMode.OZONE), listOf("NATURAL", "CRISP", "AIRY").map(::load))
+    }
+
+    @Test
+    fun `gain moves the level, stays with the limiter and keeps edits from Advanced`() {
+        val up = Tuning().withGain(12f)
+        assertEquals(12f, up.profile.toParams().left.gainDb)
+        assertEquals(12f, up.profile.boostDb, 0.01f)
+        assertEquals(AudioProfile().toParams().limiter, up.profile.toParams().limiter)
+        assertEquals(-12f, Tuning().withGain(-12f).profile.toParams().right.gainDb)
+        assertEquals(up, up.sanitized())
+        val edited = Tuning().edited { it.copy(balance = 0.5f) }.withGain(3f)
+        assertEquals(3f, edited.gainDb)
+        assertEquals(AudioProfile(balance = 0.5f, preampDb = 3f), edited.profile)
+        BUILT_IN_PRESETS.forEach { preset ->
+            val loud = Tuning(preset).withGain(12f).profile
+            assertEquals(loud, loud.sanitized(), preset.name)
+        }
     }
 }

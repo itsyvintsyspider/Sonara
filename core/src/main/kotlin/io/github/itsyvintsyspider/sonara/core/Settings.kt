@@ -15,11 +15,27 @@ data class Tuning(
     val sliders: Sliders = Sliders(),
     val custom: AudioProfile? = null,
 ) {
-    constructor(preset: Preset) : this(preset.name, preset.profile)
+    private constructor(name: String, sound: SimpleSound) : this(name, sound.base, sound.sliders)
+
+    /** The saved profile is what counts: if a newer version's sliders sound different, it is used on its own. */
+    constructor(preset: Preset) : this(
+        preset.name,
+        preset.simple?.takeIf { it.sliders.applyTo(it.base) == preset.profile } ?: SimpleSound(preset.profile, Sliders()),
+    )
 
     val profile: AudioProfile get() = custom ?: sliders.applyTo(base)
 
     fun edited(change: (AudioProfile) -> AudioProfile) = copy(custom = change(profile))
+
+    /** Overall level in dB. Edits from Advanced are kept, as they have the same control in their preamp. */
+    val gainDb: Float get() = (custom?.preampDb ?: (base.preampDb + sliders.gain)).coerceIn(Sliders.GAIN_DB)
+
+    fun withGain(db: Float) =
+        if (custom == null) copy(sliders = sliders.copy(gain = db - base.preampDb)) else copy(custom = custom.copy(preampDb = db))
+
+    /** Works in both views, so like [withGain] this keeps edits from Advanced. */
+    fun withSpace(space: Space) =
+        if (custom == null) copy(sliders = sliders.copy(space = space.takeIf { it != base.space })) else copy(custom = custom.copy(space = space))
 
     fun sanitized() = Tuning(presetName, base.sanitized(), sliders.sanitized(), custom?.sanitized())
 }
@@ -90,6 +106,7 @@ data class Settings(
         val tuning = tuning(output)
         return when {
             tuning.custom != null -> "Custom"
+            presets.any { it.name == tuning.presetName && Tuning(it) == tuning } -> tuning.presetName
             tuning.sliders.describe().isNotEmpty() -> "${tuning.presetName}, adjusted"
             else -> tuning.presetName
         }
@@ -185,7 +202,7 @@ data class Settings(
         tunings = tunings.mapValues { it.value.sanitized() },
         headphones = headphones.mapValues { it.value.sanitized() },
         userPresets = userPresets.filter { isValidPresetName(it.name) }.distinctBy { it.name }
-            .map { it.copy(profile = it.profile.sanitized()) },
+            .map { it.sanitized() },
         favourites = favourites.filter { name -> presets.any { it.name == name } }.toSet(),
         library = library.mapNotNull { it.sanitized() }.distinctBy { it.kind to it.name }.take(MAX_LIBRARY),
     )
