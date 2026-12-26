@@ -5,9 +5,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-/** Kept outside the project so it can never be committed. Without it, release builds are left unsigned. */
+/** Kept next to the project, not in it, so it can never be committed. Without it, release builds are left unsigned. */
 val signing: Properties? = providers
-    .fileContents(layout.projectDirectory.file("${System.getProperty("user.home")}/.config/sonara/signing.properties"))
+    .fileContents(rootProject.layout.projectDirectory.file("../Sonara-key/signing.properties"))
     .asText.orNull?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
