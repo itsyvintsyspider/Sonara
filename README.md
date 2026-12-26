@@ -12,6 +12,15 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
 
 > **Status:** early version, tested on the Nothing Phone (3) running Nothing OS 5.0 (Android 17). Other phones and Android versions may behave differently.
 
+<table>
+  <tr>
+    <td align="center"><img src=".github/screenshots/simple.png" width="200" alt="Simple view with presets and a sound curve"><br>Simple view</td>
+    <td align="center"><img src=".github/screenshots/advanced.png" width="200" alt="Advanced view with an equalizer curve"><br>Advanced view</td>
+    <td align="center"><img src=".github/screenshots/presets.png" width="200" alt="Presets page with starred presets"><br>Presets</td>
+    <td align="center"><img src=".github/screenshots/expressive.png" width="200" alt="Simple view in the Expressive look, in light blue"><br>Expressive look</td>
+  </tr>
+</table>
+
 ## What it does
 
 - **Simple view:** presets, and Bass, Clarity, Vocals and Loudness controls in dB, each with three modes
