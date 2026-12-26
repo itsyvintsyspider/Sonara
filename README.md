@@ -26,6 +26,9 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
 - **Simple view:** presets, and Bass, Clarity, Vocals and Loudness controls in dB, each with three modes
 - **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor and limiter
 - **Presets:** save, star, rename, reorder and share your own. Switch from Quick Settings or the notification without opening the app
+- **Headphone correction:** search over 6,000 models from AutoEq, offline. The correction stays on underneath every preset, and only on those headphones
+- **New headphones:** Sonara offers to set them up the first time they connect
+- **Quiet listening:** adds a little bass and treble back as you turn the volume down
 - **Hold to compare:** hold a button under the curve to hear the original sound
 - **Imports:** ViPER DDC (`.vdc`), impulse responses (`.irs`, `.wav`), AutoEq parametric and graphic EQ, or a `.zip` of several files
 - **Exports:** AutoEq parametric and graphic EQ
@@ -138,6 +141,7 @@ Sonara has no internet permission. Diagnostics stay on your phone unless you exp
 
 **Used in the app**
 - [EasyEffects-Presets](https://github.com/JackHack96/EasyEffects-Presets) by JackHack96, © 2018 Matteo Iervasi (MIT): the basis of Speaker Auto Gain, Speaker Perfect EQ and Speaker Boosted. The original "Perfect EQ" and "Boosted" follow [Ziyad Nazem's EQ settings](https://www.ziyadnazem.com/post/956431457/the-perfect-eq-settings-unmasking-the-eq)
+- [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT): the built-in headphone corrections, made from measurements by oratory1990, crinacle, Rtings, Innerfidelity, Super Review and others. Sonara shows who measured each model
 - [Shizuku API](https://github.com/RikkaApps/Shizuku-API) by RikkaApps: granting the permission on the phone
 - [Jetpack Compose and AndroidX](https://developer.android.com/jetpack) by Google, and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) by JetBrains
 - Fonts, all under the SIL Open Font License: [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), [Inter Tight](https://github.com/rsms/inter-tight), [Instrument Serif](https://github.com/Instrument/instrument-serif) and [Geist Mono](https://github.com/vercel/geist-font), by their project authors
@@ -145,7 +149,7 @@ Sonara has no internet permission. Diagnostics stay on your phone unless you exp
 **Methods and file formats**
 - Robert Bristow-Johnson's Audio EQ Cookbook: the EQ filter formulas
 - ISO 226: the typical hearing levels used by the hearing test
-- [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen: the headphone correction files Sonara imports and exports
+- AutoEq, credited above: the headphone correction files Sonara imports and exports
 - ViPER4Android by ViPER's Audio: the DDC format, and the features compared above
 
 **Ideas and inspiration**
