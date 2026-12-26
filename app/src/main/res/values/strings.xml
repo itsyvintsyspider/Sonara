@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">Sonara</string>
-    <string name="tile_label">Sonara effects</string>
     <string name="preset_tile_label">Sonara preset</string>
+    <string name="widget_small_name">Sonara, small</string>
+    <string name="widget_small_description">Turn effects on or off and go to the next preset</string>
+    <string name="widget_wide_name">Sonara, wide</string>
+    <string name="widget_wide_description">Pick a preset, bypass, or turn effects on or off</string>
 </resources>

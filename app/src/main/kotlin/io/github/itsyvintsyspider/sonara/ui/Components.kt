@@ -311,10 +311,11 @@ fun SwitchRow(
     detail: String?,
     checked: Boolean,
     leading: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -323,7 +324,7 @@ fun SwitchRow(
             Text(label, style = MaterialTheme.typography.titleMedium)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium)
         }
-        Switch(checked, onCheckedChange = null)
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -1,5 +1,10 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +21,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.UiMode
 import io.github.itsyvintsyspider.sonara.core.quietFilters
+import io.github.itsyvintsyspider.sonara.core.widgetChoices
+import io.github.itsyvintsyspider.sonara.engine.SonaraService
 import io.github.itsyvintsyspider.sonara.sonara
+import io.github.itsyvintsyspider.sonara.widget.SmallWidget
+import io.github.itsyvintsyspider.sonara.widget.WideWidget
+import io.github.itsyvintsyspider.sonara.widget.WidgetPresetsActivity
+import io.github.itsyvintsyspider.sonara.widget.wideWidgets
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,6 +70,8 @@ fun SettingsScreen(
                 update { it.copy(uiMode = mode) }
             }
         }
+        WidgetCard(settings)
+        ScheduleCard(settings, update)
         SectionCard("Listening tests", SonaraIcons.Hearing) {
             Text("Hearing test makes a preset for your ears and headphones. Blind A/B shows which of two sounds you really prefer.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,10 +101,63 @@ fun SettingsScreen(
         }
         QuietCard(settings, update)
         BackupCard(settings, update)
+        NotificationCard()
         SectionCard("Help", SonaraIcons.Help) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ open(Screen.SETUP) }) { Text("Permissions") }
                 OutlinedButton({ open(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
+            }
+        }
+    }
+}
+
+/** Android raises the status notification again if the app minimises it, so only the user can. Gone once they have. */
+@Composable
+private fun NotificationCard() {
+    val context = LocalContext.current
+    var shown by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(SonaraService.CHANNEL)
+        shown = channel != null && channel.importance > NotificationManager.IMPORTANCE_MIN
+        onPauseOrDispose { }
+    }
+    if (!shown) return
+    SectionCard("Status notification", SonaraIcons.View) {
+        Text("Android needs it while effects are on. To keep it out of the way, choose Silent and then Minimise.")
+        OutlinedButton({
+            val page = Intent(SystemSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(SystemSettings.EXTRA_CHANNEL_ID, SonaraService.CHANNEL)
+            runCatching { context.startActivity(page) }
+        }) { Text("Open its settings") }
+    }
+}
+
+@Composable
+private fun WidgetCard(settings: Settings) {
+    val context = LocalContext.current
+    val widgets = remember { AppWidgetManager.getInstance(context) }
+    var wide by remember { mutableStateOf(emptyList<Int>()) }
+    LifecycleResumeEffect(Unit) {
+        wide = wideWidgets(context)
+        onPauseOrDispose { }
+    }
+    // Some home screens can only add widgets from their own menu.
+    val canAdd = widgets?.isRequestPinAppWidgetSupported == true
+    if (!canAdd && wide.isEmpty()) return
+    fun add(widget: Class<*>) = widgets?.requestPinAppWidget(ComponentName(context, widget), null, null)
+    SectionCard("Home screen widget", SonaraIcons.View) {
+        Text("Switch presets and turn effects on or off from your home screen.")
+        if (canAdd) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ add(SmallWidget::class.java) }) { Text("Add small") }
+                OutlinedButton({ add(WideWidget::class.java) }) { Text("Add wide") }
+            }
+        }
+        if (wide.isNotEmpty()) Text("Presets on your wide widgets. Tap to change them.")
+        wide.forEach { id ->
+            OutlinedButton({ context.startActivity(WidgetPresetsActivity.intent(context, id)) }) {
+                Text(settings.widgetChoices(id).joinToString())
             }
         }
     }

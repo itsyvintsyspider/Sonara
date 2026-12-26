@@ -129,9 +129,9 @@ fun HomeScreen(
     }
 }
 
-private val ON_GREEN = Color(0xFF2EBD59)
-private val OFF_RED = Color(0xFFE5383B)
-private val BYPASS_AMBER = Color(0xFFF2A20C)
+internal val ON_GREEN = Color(0xFF2EBD59)
+internal val OFF_RED = Color(0xFFE5383B)
+internal val BYPASS_AMBER = Color(0xFFF2A20C)
 
 @Composable
 private fun MasterCard(settings: Settings, tuning: Tuning, store: SettingsStore, open: (Screen) -> Unit) {
@@ -197,7 +197,7 @@ private fun ResponseCard(settings: Settings, output: String?, tuning: Tuning, st
             }
         }
         settings.headphones[output]?.let {
-            Text("The correction for ${it.name} is added to this.", style = MaterialTheme.typography.bodySmall)
+            Text("The correction for ${it.name}${it.strengthNote} is added to this.", style = MaterialTheme.typography.bodySmall)
         }
         CompareButton(settings.enabled && !settings.bypassed, store)
     }
@@ -262,6 +262,9 @@ private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore,
     ) {
         ChoiceRow(settings.orderedPresets, current, { it.name }) { preset ->
             guard { store.choose(preset) }
+        }
+        if (settings.schedule.usual != null) {
+            Text("On schedule until ${LocalContext.current.timeText(settings.schedule.until)}. Then your usual sound comes back.")
         }
         TextButton({ open(Screen.PRESETS) }) { Text("Manage presets") }
     }

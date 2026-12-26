@@ -80,7 +80,7 @@ fun HeadphonesScreen(settings: Settings, connected: String?, update: ((Settings)
                 item {
                     SectionCard("Not connected now", SonaraIcons.Output) {
                         others.forEach { (output, headphones) ->
-                            Text("$output: ${headphones.name}")
+                            Text("$output: ${headphones.name}${headphones.strengthNote}")
                             OutlinedButton({ remove(output) }) { Text("Remove") }
                         }
                     }
@@ -99,6 +99,9 @@ private fun ConnectedCard(settings: Settings, connected: String, update: ((Setti
             Text("Pick your model below to even out its sound. It may play a little quieter, to avoid distortion.")
         } else {
             Text("Corrected as ${correction.name}, measured by ${correction.measuredBy}. This stays on with every preset.")
+            ValueSlider("Strength", correction.strength, 0f..100f, "%", decimals = 0) { strength ->
+                update { it.copy(headphones = it.headphones + (connected to correction.copy(strength = strength))) }
+            }
             OutlinedButton(onRemove) { Text("Remove correction") }
         }
         if (connected == OutputMonitor.WIRED) Text("Android cannot tell wired headphones apart, so all of them share this.")
@@ -114,7 +117,7 @@ private fun ConnectedCard(settings: Settings, connected: String, update: ((Setti
 fun HeadphonesCard(settings: Settings, connected: String, open: (Screen) -> Unit) {
     val correction = settings.headphones[connected]
     HomeCard("Headphones", SonaraIcons.Output) {
-        Text(if (correction == null) connected else "$connected, corrected as ${correction.name}")
+        Text(if (correction == null) connected else "$connected, corrected as ${correction.name}${correction.strengthNote}")
         if (correction == null) {
             Button({ open(Screen.HEADPHONES) }) { Text("Find your model") }
         } else {

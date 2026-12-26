@@ -1,5 +1,6 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import android.content.Context
 import android.graphics.Color.TRANSPARENT
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -53,12 +54,8 @@ fun SonaraTheme(look: Look, content: @Composable () -> Unit) {
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
-    val hue = look.accent.hue
-    val base = when {
-        hue != null -> remember(look.accent, dark) { accentScheme(hue, look.accent.chroma, dark) }
-        dark -> dynamicDarkColorScheme(context)
-        else -> dynamicLightColorScheme(context)
-    }
+    // The wallpaper's colours can change at any time, so only the others are remembered.
+    val colors = if (look.accent.hue == null) colorsFor(context, look, dark) else remember(look, dark) { colorsFor(context, look, dark) }
     val nothing = look.style == LookStyle.NOTHING
     val typography = remember(look.text, nothing) {
         if (nothing) nothingTypography() else bodyFont(look.text)?.let(::typographyWith) ?: Typography()
@@ -76,12 +73,23 @@ fun SonaraTheme(look: Look, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalStyleExtras provides extras) {
         MaterialExpressiveTheme(
-            colorScheme = if (dark && look.pureBlack) base.onBlack() else base,
+            colorScheme = colors,
             typography = typography,
             shapes = if (nothing) TIGHT_SHAPES else Shapes(),
             content = content,
         )
     }
+}
+
+/** The colours of [look], also for places outside the app such as widgets. */
+fun colorsFor(context: Context, look: Look, dark: Boolean): ColorScheme {
+    val hue = look.accent.hue
+    val base = when {
+        hue != null -> accentScheme(hue, look.accent.chroma, dark)
+        dark -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
+    }
+    return if (dark && look.pureBlack) base.onBlack() else base
 }
 
 private fun ColorScheme.onBlack() = copy(

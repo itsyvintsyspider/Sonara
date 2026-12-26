@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import io.github.itsyvintsyspider.sonara.R
 import io.github.itsyvintsyspider.sonara.sonara
 import io.github.itsyvintsyspider.sonara.ui.MainActivity
 
@@ -28,6 +29,7 @@ class BypassTileService : TileService() {
         val settings = sonara.settings.flow.value
         qsTile?.apply {
             state = if (settings.enabled && !settings.bypassed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            label = getString(R.string.app_name)
             subtitle = when {
                 !settings.enabled -> "Off"
                 settings.bypassed -> "Bypassed"

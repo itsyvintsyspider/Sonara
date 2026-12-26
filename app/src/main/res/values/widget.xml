@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0 is visible and 2 is gone. Only matters for the previews; placed widgets are arranged in code. -->
+    <attr name="widgetSmallParts" format="integer" />
+    <attr name="widgetWideParts" format="integer" />
+
+    <style name="Theme.Widget" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="widgetSmallParts">0</item>
+        <item name="widgetWideParts">2</item>
+    </style>
+    <style name="Theme.Widget.Wide">
+        <item name="widgetSmallParts">2</item>
+        <item name="widgetWideParts">0</item>
+    </style>
+
+    <style name="WidgetChoice" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/widget_chip</item>
+        <item name="android:paddingHorizontal">8dp</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:tint">@color/widget_text</item>
+    </style>
+</resources>

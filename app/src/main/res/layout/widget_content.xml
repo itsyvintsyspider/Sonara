@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text is drawn as pictures in SonaraWidget.kt, because a widget cannot use the app's fonts. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="18dp"
+    tools:ignore="HardcodedText,NestedWeights">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_dot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/widget_circle"
+                    android:backgroundTint="#2EBD59"
+                    android:importantForAccessibility="no" />
+
+                <ImageView
+                    android:id="@+id/widget_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="On"
+                    android:src="@drawable/widget_text_on"
+                    android:tint="@color/widget_text_dim" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="4dp"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/widget_sound"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Warm"
+                    android:src="@drawable/widget_text_title"
+                    android:tint="@color/widget_accent" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_top_buttons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:orientation="horizontal"
+            android:visibility="?attr/widgetWideParts">
+
+            <ImageView
+                android:id="@+id/widget_bypass"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/widget_pill"
+                android:contentDescription="Bypass"
+                android:paddingHorizontal="16dp"
+                android:scaleType="center"
+                android:src="@drawable/widget_text_bypass"
+                android:tint="@color/widget_text" />
+
+            <ImageButton
+                android:id="@+id/widget_next_top"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/widget_pill"
+                android:contentDescription="Next preset"
+                android:src="@drawable/ic_next"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/widget_power_top"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/widget_pill"
+                android:backgroundTint="@color/widget_accent"
+                android:contentDescription="Turn effects off"
+                android:src="@drawable/ic_power"
+                android:tint="@color/widget_on_accent" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_bottom_buttons"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        android:visibility="?attr/widgetSmallParts">
+
+        <ImageButton
+            android:id="@+id/widget_power_bottom"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill"
+            android:backgroundTint="@color/widget_accent"
+            android:contentDescription="Turn effects off"
+            android:src="@drawable/ic_power"
+            android:tint="@color/widget_on_accent" />
+
+        <ImageButton
+            android:id="@+id/widget_next_bottom"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill"
+            android:contentDescription="Next preset"
+            android:src="@drawable/ic_next" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_choices"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        android:visibility="?attr/widgetWideParts">
+
+        <ImageView
+            android:id="@+id/widget_choice_1"
+            style="@style/WidgetChoice"
+            android:layout_marginEnd="8dp"
+            android:backgroundTint="@color/widget_accent"
+            android:contentDescription="Warm"
+            android:src="@drawable/widget_text_warm"
+            android:tint="@color/widget_on_accent" />
+
+        <ImageView
+            android:id="@+id/widget_choice_2"
+            style="@style/WidgetChoice"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Bright"
+            android:src="@drawable/widget_text_bright" />
+
+        <ImageView
+            android:id="@+id/widget_choice_3"
+            style="@style/WidgetChoice"
+            android:contentDescription="Deep bass"
+            android:src="@drawable/widget_text_deep_bass" />
+    </LinearLayout>
+</LinearLayout>

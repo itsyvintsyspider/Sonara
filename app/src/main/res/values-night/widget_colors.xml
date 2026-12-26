@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the previews in the widget picker. Placed widgets use the colours chosen in Sonara. -->
+<resources>
+    <color name="widget_surface">@android:color/system_surface_container_dark</color>
+    <color name="widget_button">@android:color/system_surface_container_highest_dark</color>
+    <color name="widget_text">@android:color/system_on_surface_dark</color>
+    <color name="widget_text_dim">@android:color/system_on_surface_variant_dark</color>
+    <color name="widget_accent">@android:color/system_primary_dark</color>
+    <color name="widget_on_accent">@android:color/system_on_primary_dark</color>
+</resources>

@@ -74,6 +74,7 @@ class SonaraService : Service() {
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
             sonara.output.refresh()
+            sonara.schedule.check()
             playbackTick.update { it + 1 }
             dumpRequests.trySend(Unit)
         }
@@ -244,7 +245,7 @@ class SonaraService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "status"
+        const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
         private const val OUTPUT_CHANNEL = "outputs"
         private const val OUTPUT_NOTIFICATION_ID = 2

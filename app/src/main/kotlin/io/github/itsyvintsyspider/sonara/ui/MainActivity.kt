@@ -38,34 +38,40 @@ enum class Screen { HOME, WELCOME, CHOOSE_LOOK, SETUP, CHOOSE_VIEW, APPS, PRESET
 private val FIRST_STEPS = listOf(Screen.WELCOME, Screen.CHOOSE_LOOK, Screen.SETUP)
 
 class MainActivity : ComponentActivity() {
-    /** Set by the notification for new headphones, until their page has been opened. */
-    private var headphonesAsked by mutableStateOf(false)
+    /** A page asked for by a notification or shortcut, until it has been opened. */
+    private var asked by mutableStateOf<Screen?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) headphonesAsked = intent.action == ACTION_HEADPHONES
+        if (savedInstanceState == null) asked = PAGES[intent.action]
         setContent {
             val settings by sonara.settings.flow.collectAsStateWithLifecycle()
-            LookTransition(settings.look) { look -> SonaraTheme(look) { SonaraRoot(headphonesAsked) { headphonesAsked = false } } }
+            LookTransition(settings.look) { look -> SonaraTheme(look) { SonaraRoot(asked) { asked = null } } }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_HEADPHONES) headphonesAsked = true
+        PAGES[intent.action]?.let { asked = it }
     }
 
     companion object {
         private const val ACTION_HEADPHONES = "io.github.itsyvintsyspider.sonara.HEADPHONES"
+        private const val ACTION_BLIND = "io.github.itsyvintsyspider.sonara.BLIND"
+        private val PAGES = mapOf(ACTION_HEADPHONES to Screen.HEADPHONES, ACTION_BLIND to Screen.BLIND)
 
-        fun headphones(context: Context): Intent = Intent(context, MainActivity::class.java).setAction(ACTION_HEADPHONES)
+        fun headphones(context: Context): Intent = page(context, ACTION_HEADPHONES)
+
+        fun blindTest(context: Context): Intent = page(context, ACTION_BLIND)
+
+        private fun page(context: Context, action: String): Intent = Intent(context, MainActivity::class.java).setAction(action)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SonaraRoot(headphonesAsked: Boolean, onHeadphonesOpened: () -> Unit) {
+private fun SonaraRoot(asked: Screen?, onAskedOpened: () -> Unit) {
     val context = LocalContext.current
     val store = context.sonara.settings
     val settings by store.flow.collectAsStateWithLifecycle()
@@ -92,10 +98,10 @@ private fun SonaraRoot(headphonesAsked: Boolean, onHeadphonesOpened: () -> Unit)
     LaunchedEffect(settings.enabled) {
         if (settings.enabled) SonaraService.start(context)
     }
-    LaunchedEffect(headphonesAsked) {
-        if (!headphonesAsked) return@LaunchedEffect
-        if (stack.lastOrNull() != Screen.HEADPHONES) open(Screen.HEADPHONES)
-        onHeadphonesOpened()
+    LaunchedEffect(asked) {
+        if (asked == null) return@LaunchedEffect
+        if (stack.lastOrNull() != asked) open(asked)
+        onAskedOpened()
     }
     BackHandler(enabled = stack.isNotEmpty(), onBack = back)
     BackHandler(enabled = !settings.setupDone && step > 0) { step-- }
