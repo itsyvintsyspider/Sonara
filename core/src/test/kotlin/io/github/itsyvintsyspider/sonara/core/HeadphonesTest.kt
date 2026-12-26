@@ -74,4 +74,17 @@ class HeadphonesTest {
         assertContains(odd.name, "xxx")
         assertTrue(odd.name.length < 200)
     }
+
+    @Test
+    fun `strength scales the correction, from nothing to all of it`() {
+        fun profile(strength: Float) = Settings(headphones = mapOf("Buds" to fix.copy(strength = strength))).profileFor("Buds", null)
+        assertEquals(AudioProfile(), profile(0f))
+        assertEquals(fix.filters, profile(100f).filters)
+        fix.filters.zip(profile(50f).filters) { full, half -> assertEquals(full.gainDb / 2, half.gainDb, 0.001f) }
+        assertTrue(profile(50f).boostDb <= 0.05f)
+        // Saved before strength existed.
+        val old = Settings.fromJson("""{"headphones":{"Buds":{"name":"A","measuredBy":"B","filters":[]}}}""")!!
+        assertEquals(100f, old.headphones.getValue("Buds").strength)
+        assertEquals(100f, fix.copy(strength = Float.NaN).sanitized().strength)
+    }
 }

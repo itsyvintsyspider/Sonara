@@ -4,11 +4,24 @@ import kotlinx.serialization.Serializable
 
 /** A correction that evens out one headphone model, from AutoEq. Works underneath whichever preset is chosen. */
 @Serializable
-data class Headphones(val name: String, val measuredBy: String, val filters: List<EqFilter>) {
+data class Headphones(
+    val name: String,
+    val measuredBy: String,
+    val filters: List<EqFilter>,
+    /** In percent. Below 100, the headphones keep some of their own character. */
+    val strength: Float = 100f,
+) {
+    /** What is added to the sound. */
+    val layer: List<EqFilter> get() = if (strength == 0f) emptyList() else filters.map { it.copy(gainDb = it.gainDb * strength / 100) }
+
+    /** For after the name, such as " at 60%". */
+    val strengthNote: String get() = if (strength == 100f) "" else " at ${strength.toInt()}%"
+
     fun sanitized() = Headphones(
         name.take(MAX_TEXT), measuredBy.take(MAX_TEXT),
         // AutoEq uses larger gains than the filters people set by hand.
         filters.take(FILTERS).map { it.sanitized().copy(gainDb = it.gainDb.within(GAIN_DB, 0f)) },
+        strength.within(0f..100f, 100f),
     )
 
     companion object {

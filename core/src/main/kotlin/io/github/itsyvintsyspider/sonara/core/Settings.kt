@@ -68,6 +68,9 @@ data class Settings(
     val favourites: Set<String> = emptySet(),
     /** Imported curves to choose from. Sounds hold their own copy, so deleting one here does not change a preset. */
     val library: List<ImportedCurve> = emptyList(),
+    val schedule: Schedule = Schedule(),
+    /** Names of the presets on each home screen widget, by its id. Widgets not listed choose for themselves. */
+    val widgetPresets: Map<Int, List<String>> = emptyMap(),
     /** Not saved, so a forgotten test cannot leave the sound dull after a restart. */
     @Transient val muffleTest: Boolean = false,
     /** Not saved: lifts all effects while the hearing test plays its tones. */
@@ -98,7 +101,7 @@ data class Settings(
     )
 
     /** [profile] as heard through [output], including its headphone correction. */
-    fun corrected(output: String?, profile: AudioProfile) = profile.withLayer(headphones[output]?.filters.orEmpty())
+    fun corrected(output: String?, profile: AudioProfile) = profile.withLayer(headphones[output]?.layer.orEmpty())
 
     /** Short name for what an app is hearing. */
     fun soundName(output: String?, packageName: String?): String {
@@ -153,6 +156,8 @@ data class Settings(
         userPresets = userPresets.filter { it.name != name },
         appPresets = appPresets.filterValues { it != name },
         favourites = favourites - name,
+        schedule = if (schedule.preset == name) schedule.copy(on = false) else schedule,
+        widgetPresets = widgetPresets.mapValues { it.value - name },
     )
 
     /** [curve] as it is, or would be, called in the library. */
@@ -177,7 +182,7 @@ data class Settings(
     /** Takes sounds, presets and app choices from [backup], but not whether effects are running. */
     fun restoredFrom(backup: Settings) = backup.copy(
         enabled = enabled, bypassed = bypassed, setupDone = setupDone, uiMode = backup.uiMode ?: uiMode,
-        library = addCurves(backup.library).library,
+        library = addCurves(backup.library).library, widgetPresets = widgetPresets,
     )
 
     /** Renames the user's presets that share a name with a built-in one added later, so they are kept. */
@@ -194,13 +199,19 @@ data class Settings(
     private fun renamed(names: Map<String, String>) = copy(
         userPresets = userPresets.map { it.copy(name = names[it.name] ?: it.name) },
         appPresets = appPresets.mapValues { names[it.value] ?: it.value },
-        tunings = tunings.mapValues { (_, tuning) -> tuning.copy(presetName = names[tuning.presetName] ?: tuning.presetName) },
+        tunings = tunings.renamed(names),
         favourites = favourites.map { names[it] ?: it }.toSet(),
+        schedule = schedule.copy(preset = names[schedule.preset] ?: schedule.preset, usual = schedule.usual?.renamed(names)),
+        widgetPresets = widgetPresets.mapValues { (_, presets) -> presets.map { names[it] ?: it } },
     )
+
+    private fun Map<String, Tuning>.renamed(names: Map<String, String>) =
+        mapValues { (_, tuning) -> tuning.copy(presetName = names[tuning.presetName] ?: tuning.presetName) }
 
     private fun sanitized() = copy(
         tunings = tunings.mapValues { it.value.sanitized() },
         headphones = headphones.mapValues { it.value.sanitized() },
+        schedule = schedule.sanitized(),
         userPresets = userPresets.filter { isValidPresetName(it.name) }.distinctBy { it.name }
             .map { it.sanitized() },
         favourites = favourites.filter { name -> presets.any { it.name == name } }.toSet(),
