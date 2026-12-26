@@ -16,6 +16,8 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
 
 - **Simple view:** presets, and Bass, Clarity, Vocals and Loudness controls in dB, each with three modes
 - **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor and limiter
+- **Presets:** save, star, rename, reorder and share your own. Switch from Quick Settings or the notification without opening the app
+- **Hold to compare:** hold a button under the curve to hear the original sound
 - **Imports:** ViPER DDC (`.vdc`), impulse responses (`.irs`, `.wav`), AutoEq parametric and graphic EQ, or a `.zip` of several files
 - **Exports:** AutoEq parametric and graphic EQ
 - **Speaker presets:** five presets for small phone speakers, including one for high volume
