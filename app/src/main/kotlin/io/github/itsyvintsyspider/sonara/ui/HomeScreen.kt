@@ -1,5 +1,7 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.itsyvintsyspider.sonara.SettingsStore
 import io.github.itsyvintsyspider.sonara.core.BassMode
@@ -103,11 +107,11 @@ fun HomeScreen(
         MasterCard(settings, store::update, open)
         CompositionLocalProvider(LocalCardFolds provides CardFolds(settings, store)) {
             // Always the second card, in both views.
-            ResponseCard(settings.uiMode == UiMode.ADVANCED, tuning, store, selectedFilter) { selectedFilter = it }
+            ResponseCard(settings, tuning, store, selectedFilter) { selectedFilter = it }
             if (settings.perOutput && output != null) {
                 Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
             }
-            PresetCard(settings, tuning, store)
+            PresetCard(settings, tuning, store, open)
             if (settings.uiMode == UiMode.ADVANCED) {
                 AdvancedContent(tuning, store, selectedFilter) { selectedFilter = it }
             } else {
@@ -160,7 +164,8 @@ private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> U
 }
 
 @Composable
-private fun ResponseCard(advanced: Boolean, tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
+private fun ResponseCard(settings: Settings, tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
+    val advanced = settings.uiMode == UiMode.ADVANCED
     val profile = tuning.profile
     HomeCard("Response", SonaraIcons.Curve, pinned = { if (advanced) BoostWarning(tuning) }) {
         if (advanced) {
@@ -173,6 +178,22 @@ private fun ResponseCard(advanced: Boolean, tuning: Tuning, store: SettingsStore
                 Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
             }
         }
+        CompareButton(settings.enabled && !settings.bypassed, store)
+    }
+}
+
+/** Plays the original sound for as long as it is held. */
+@Composable
+private fun CompareButton(enabled: Boolean, store: SettingsStore) {
+    val touches = remember { MutableInteractionSource() }
+    val held by touches.collectIsPressedAsState()
+    LaunchedEffect(held) { store.update { it.copy(comparing = held) } }
+    // Leaving the page or the app must never leave the effects off.
+    LifecycleResumeEffect(Unit) {
+        onPauseOrDispose { store.update { it.copy(comparing = false) } }
+    }
+    OutlinedButton({}, Modifier.fillMaxWidth(), enabled = enabled, interactionSource = touches) {
+        Text(if (held) "Playing the original sound" else "Hold to hear the original")
     }
 }
 
@@ -203,32 +224,25 @@ private fun SoundActions(settings: Settings, tuning: Tuning, store: SettingsStor
         SavePresetDialog(settings, { saving = false }) { name ->
             val preset = Preset(name, tuning.profile)
             store.update { it.savePreset(preset) }
-            store.tune("preset") { Tuning(preset) }
+            store.choose(preset)
             saving = false
         }
     }
 }
 
 @Composable
-private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore) {
+private fun PresetCard(settings: Settings, tuning: Tuning, store: SettingsStore, open: (Screen) -> Unit) {
     val guard = rememberEditGuard(tuning)
-    var deleting by remember { mutableStateOf<Preset?>(null) }
     val current = settings.presets.find { it.name == tuning.presetName }.takeIf { tuning.custom == null }
 
     HomeCard(
         if (tuning.custom != null) "Preset: Custom" else "Preset: ${tuning.presetName}", SonaraIcons.Presets,
         key = "Preset", foldedByDefault = settings.uiMode == UiMode.ADVANCED,
     ) {
-        ChoiceRow(settings.presets, current, { it.name }) { preset ->
-            guard { store.tune("preset") { Tuning(preset) } }
+        ChoiceRow(settings.orderedPresets, current, { it.name }) { preset ->
+            guard { store.choose(preset) }
         }
-        if (current in settings.userPresets) TextButton({ deleting = current }) { Text("Delete preset") }
-    }
-    deleting?.let { preset ->
-        ConfirmDialog(
-            "Delete ${preset.name}?", "The sound playing now stays the same. Apps using this preset go back to the main sound.",
-            "Delete", { deleting = null },
-        ) { store.update { it.deletePreset(preset.name) } }
+        TextButton({ open(Screen.PRESETS) }) { Text("Manage presets") }
     }
 }
 
@@ -283,26 +297,38 @@ fun BoostWarning(tuning: Tuning) {
 }
 
 @Composable
-private fun SavePresetDialog(settings: Settings, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+private fun SavePresetDialog(settings: Settings, onDismiss: () -> Unit, onSave: (String) -> Unit) = PresetNameDialog(
+    "Save preset", "Save", "", onDismiss,
+    problem = { if (Settings.isValidPresetName(it)) null else "Use up to 40 characters, and not a built-in name." },
+    note = { name -> "This replaces your existing preset.".takeIf { settings.userPresets.any { it.name == name } } },
+    onConfirm = onSave,
+)
+
+/** Asks for a preset name. [problem] says why a name cannot be used; [note] is shown for one that can. */
+@Composable
+fun PresetNameDialog(
+    title: String,
+    confirm: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    problem: (String) -> String?,
+    note: (String) -> String? = { null },
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial) }
     val trimmed = name.trim()
-    val valid = Settings.isValidPresetName(trimmed)
+    val wrong = problem(trimmed)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save preset") },
+        title = { Text(title) },
         text = {
             OutlinedTextField(
                 name, { name = it }, label = { Text("Name") }, singleLine = true,
-                isError = trimmed.isNotEmpty() && !valid,
-                supportingText = {
-                    when {
-                        trimmed.isNotEmpty() && !valid -> Text("Use up to 40 characters, and not a built-in name.")
-                        settings.userPresets.any { it.name == trimmed } -> Text("This replaces your existing preset.")
-                    }
-                },
+                isError = trimmed.isNotEmpty() && wrong != null,
+                supportingText = { if (trimmed.isNotEmpty()) (wrong ?: note(trimmed))?.let { Text(it) } },
             )
         },
-        confirmButton = { TextButton({ onSave(trimmed) }, enabled = valid) { Text("Save") } },
+        confirmButton = { TextButton({ onConfirm(trimmed) }, enabled = wrong == null) { Text(confirm) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }

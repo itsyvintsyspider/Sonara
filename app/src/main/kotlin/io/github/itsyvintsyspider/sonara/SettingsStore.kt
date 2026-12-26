@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.core.content.edit
 import io.github.itsyvintsyspider.sonara.core.Mode
+import io.github.itsyvintsyspider.sonara.core.Preset
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.Tuning
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,21 @@ class SettingsStore(context: Context, private val output: StateFlow<String?>) {
         lastControl = control
         lastTuneAt = now
         update { it.copy(tunings = it.tunings + (key to after)) }
+    }
+
+    /** A preset always starts from its own sound, without earlier slider moves or edits. Undo brings those back. */
+    fun choose(preset: Preset) = tune("preset") { Tuning(preset) }
+
+    @Synchronized
+    fun nextPreset() = choose(state.value.nextPreset(output.value))
+
+    @Synchronized
+    fun renamePreset(from: String, to: String) {
+        update { it.renamePreset(from, to) }
+        // So that undo does not bring back a name that no longer exists.
+        undoStack.replaceAll { step ->
+            if (step.tuning.presetName == from) Undo(step.key, step.tuning.copy(presetName = to)) else step
+        }
     }
 
     @Synchronized

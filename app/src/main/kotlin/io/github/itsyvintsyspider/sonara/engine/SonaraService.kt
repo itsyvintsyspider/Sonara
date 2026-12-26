@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import io.github.itsyvintsyspider.sonara.R
 import io.github.itsyvintsyspider.sonara.core.AttachState
 import io.github.itsyvintsyspider.sonara.core.DumpsysAudioParser
+import io.github.itsyvintsyspider.sonara.core.EffectParams
 import io.github.itsyvintsyspider.sonara.core.EffectStatus
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.SessionTracker
@@ -105,7 +106,10 @@ class SonaraService : Service() {
                 settings, tracker, sonara.output.current, playbackTick, sonara.engine.controlChanges,
             ) { s, t, output, _, _ -> Triple(s, t, output) }.collectLatest { (s, t, output) ->
                 val targets = planTargets(s.enabled && !s.bypassed && !s.paused, s.mode, s.selectedApps, t.known)
-                val wanted = targets.associateWith { (s.trial ?: s.profileFor(output, it.packageName)).toParams(s.muffleTest) }
+                val wanted = targets.associateWith {
+                    // Kept attached while comparing, because attaching again could briefly interrupt the sound.
+                    if (s.comparing) EffectParams.NEUTRAL else (s.trial ?: s.profileFor(output, it.packageName)).toParams(s.muffleTest)
+                }
                 sonara.engine.apply(wanted)
                 // After an update or crash, Android refuses new effects until it has cleared the old process's one.
                 for (wait in RETRY_WAITS_MS) {
@@ -140,6 +144,7 @@ class SonaraService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_TOGGLE_BYPASS -> sonara.settings.update { it.copy(bypassed = !it.bypassed) }
+            ACTION_NEXT_PRESET -> sonara.settings.nextPreset()
             ACTION_TURN_OFF -> sonara.settings.update { it.copy(enabled = false, bypassed = false) }
         }
         return START_STICKY
@@ -194,6 +199,8 @@ class SonaraService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(0, if (bypassed) "Resume" else "Bypass", action(ACTION_TOGGLE_BYPASS))
+            // Changing the preset cannot be heard while bypassed.
+            .apply { if (!bypassed) addAction(0, "Next preset", action(ACTION_NEXT_PRESET)) }
             .addAction(0, "Turn off", action(ACTION_TURN_OFF))
             .build()
     }
@@ -202,6 +209,7 @@ class SonaraService : Service() {
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_TOGGLE_BYPASS = "io.github.itsyvintsyspider.sonara.TOGGLE_BYPASS"
+        private const val ACTION_NEXT_PRESET = "io.github.itsyvintsyspider.sonara.NEXT_PRESET"
         private const val ACTION_TURN_OFF = "io.github.itsyvintsyspider.sonara.TURN_OFF"
         private const val DUMP_INTERVAL_MS = 500L
         private val RETRY_WAITS_MS = listOf(500L, 1000L, 2000L, 4000L, 8000L, 15000L)

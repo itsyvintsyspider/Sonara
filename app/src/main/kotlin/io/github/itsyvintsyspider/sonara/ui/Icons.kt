@@ -43,11 +43,17 @@ object SonaraIcons {
     val Hearing = icon("M7 9A5.5 5.5 0 0 1 18 9C18 13 14 13.5 14 17A3 3 0 0 1 8.5 18.5M10 9A2.5 2.5 0 0 1 15 9C15 11 13 11 12.5 13")
     val Help = icon("M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 11V16M12 7.5H12.01")
 
-    private fun icon(path: String, mirrored: Boolean = false) = ImageVector.Builder(
+    private const val STAR = "M12 3.5L14.6 9L20.5 9.7L16.1 13.8L17.3 19.7L12 16.7L6.7 19.7L7.9 13.8L3.5 9.7L9.4 9Z"
+    val Star = icon(STAR)
+    val Starred = icon(STAR, filled = true)
+    val More = icon("M12 5H12.01M12 12H12.01M12 19H12.01")
+
+    private fun icon(path: String, mirrored: Boolean = false, filled: Boolean = false) = ImageVector.Builder(
         autoMirror = mirrored,
         defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
     ).addPath(
         addPathNodes(path),
+        fill = if (filled) SolidColor(Color.Black) else null,
         stroke = SolidColor(Color.Black),
         strokeLineWidth = 2f,
         strokeLineCap = StrokeCap.Round,
