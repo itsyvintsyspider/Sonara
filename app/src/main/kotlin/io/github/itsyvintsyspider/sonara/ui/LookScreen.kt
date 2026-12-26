@@ -46,6 +46,7 @@ private val LICENSES = listOf(
     "Instrument Serif" to R.raw.instrument_serif_license,
     "Geist Mono" to R.raw.geist_mono_license,
     "EasyEffects-Presets by JackHack96 (the basis of Speaker Auto Gain, Perfect EQ and Boosted)" to R.raw.easyeffects_presets_license,
+    "AutoEq by Jaakko Pasanen (headphone corrections)" to R.raw.autoeq_license,
 )
 
 @Composable

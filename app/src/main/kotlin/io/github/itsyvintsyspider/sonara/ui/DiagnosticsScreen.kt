@@ -36,6 +36,7 @@ fun DiagnosticsScreen(
 ) {
     val context = LocalContext.current
     val engine = context.sonara.engine
+    val output by context.sonara.output.current.collectAsStateWithLifecycle()
     val statuses by engine.statuses.collectAsStateWithLifecycle()
     val events by engine.events.collectAsStateWithLifecycle()
     val supported = remember { EffectEngine.isSupported() }
@@ -48,6 +49,8 @@ fun DiagnosticsScreen(
             bypassed = settings.bypassed,
             mode = settings.mode,
             selectedAppCount = settings.selectedApps.size,
+            headphoneCorrection = output in settings.headphones,
+            quietListening = settings.quietListening,
             permissions = mapOf(
                 "DUMP" to permissions.dump,
                 "Notifications" to permissions.notifications,

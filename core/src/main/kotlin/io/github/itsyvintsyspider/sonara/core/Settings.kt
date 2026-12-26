@@ -41,6 +41,12 @@ data class Settings(
     val perOutput: Boolean = false,
     /** Keyed by output device name, or [MAIN]. */
     val tunings: Map<String, Tuning> = emptyMap(),
+    /** Headphone corrections, keyed by output device name. */
+    val headphones: Map<String, Headphones> = emptyMap(),
+    /** Outputs the user has already been asked about. */
+    val knownOutputs: Set<String> = emptySet(),
+    /** Adds bass and treble at low volume. */
+    val quietListening: Boolean = false,
     val userPresets: List<Preset> = emptyList(),
     /** Names of starred presets, built-in or not. */
     val favourites: Set<String> = emptySet(),
@@ -71,8 +77,12 @@ data class Settings(
     /** An output without its own sound yet starts from the main one. */
     fun tuning(output: String?): Tuning = tunings[tuningKey(output)] ?: tunings[MAIN] ?: Tuning()
 
-    fun profileFor(output: String?, packageName: String?): AudioProfile =
-        appPresets[packageName]?.let { name -> presets.find { it.name == name } }?.profile ?: tuning(output).profile
+    fun profileFor(output: String?, packageName: String?): AudioProfile = corrected(
+        output, appPresets[packageName]?.let { name -> presets.find { it.name == name } }?.profile ?: tuning(output).profile,
+    )
+
+    /** [profile] as heard through [output], including its headphone correction. */
+    fun corrected(output: String?, profile: AudioProfile) = profile.withLayer(headphones[output]?.filters.orEmpty())
 
     /** Short name for what an app is hearing. */
     fun soundName(output: String?, packageName: String?): String {
@@ -173,6 +183,7 @@ data class Settings(
 
     private fun sanitized() = copy(
         tunings = tunings.mapValues { it.value.sanitized() },
+        headphones = headphones.mapValues { it.value.sanitized() },
         userPresets = userPresets.filter { isValidPresetName(it.name) }.distinctBy { it.name }
             .map { it.copy(profile = it.profile.sanitized()) },
         favourites = favourites.filter { name -> presets.any { it.name == name } }.toSet(),

@@ -17,6 +17,8 @@ data class DiagnosticsInput(
     val bypassed: Boolean,
     val mode: Mode,
     val selectedAppCount: Int,
+    val headphoneCorrection: Boolean,
+    val quietListening: Boolean,
     val permissions: Map<String, Boolean>,
     val dynamicsProcessingAvailable: Boolean,
     val statuses: List<EffectStatus>,
@@ -33,6 +35,7 @@ fun diagnosticsReport(input: DiagnosticsInput): String = buildString {
     appendLine("Effects on: ${yesNo(input.enabled)}, bypassed: ${yesNo(input.bypassed)}")
     appendLine("Mode: ${if (input.mode == Mode.LEGACY) "Legacy (session 0)" else "Non-Legacy (per app)"}")
     appendLine("Apps selected: ${input.selectedAppCount}")
+    appendLine("Headphone correction: ${yesNo(input.headphoneCorrection)}, quiet listening: ${yesNo(input.quietListening)}")
     appendLine()
     appendLine("Permissions")
     input.permissions.forEach { (name, granted) -> appendLine("- $name: ${if (granted) "granted" else "missing"}") }
