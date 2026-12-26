@@ -16,10 +16,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.UiMode
+import io.github.itsyvintsyspider.sonara.core.quietFilters
+import io.github.itsyvintsyspider.sonara.sonara
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,13 +83,31 @@ fun SettingsScreen(
                 "Speaker, wired and each Bluetooth device keep their own sound. Now playing through: ${output ?: "unknown"}",
                 settings.perOutput,
             ) { on -> update { it.copy(perOutput = on) } }
+            OutlinedButton({ open(Screen.HEADPHONES) }) { Text("Headphone correction") }
         }
+        QuietCard(settings, update)
         BackupCard(settings, update)
         SectionCard("Help", SonaraIcons.Help) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ open(Screen.SETUP) }) { Text("Permissions") }
                 OutlinedButton({ open(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuietCard(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+    val attenuation by LocalContext.current.sonara.output.attenuationDb.collectAsStateWithLifecycle()
+    SectionCard("Quiet listening", SonaraIcons.Loudness) {
+        SwitchRow(
+            "Fuller sound at low volume",
+            "Ears hear less bass and treble when it is quiet. This adds a little back as you turn the volume down.",
+            settings.quietListening,
+        ) { on -> update { it.copy(quietListening = on) } }
+        if (settings.quietListening) {
+            val bass = remember(attenuation) { quietFilters(attenuation).firstOrNull()?.gainDb ?: 0f }
+            Text(if (bass == 0f) "Nothing added at this volume." else "Bass at this volume: +${formatted(bass, 1)} dB")
         }
     }
 }

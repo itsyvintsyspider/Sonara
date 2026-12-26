@@ -1,5 +1,7 @@
 package io.github.itsyvintsyspider.sonara.ui
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,27 +33,44 @@ import io.github.itsyvintsyspider.sonara.engine.SonaraService
 import io.github.itsyvintsyspider.sonara.setup.permissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 
-enum class Screen { HOME, WELCOME, CHOOSE_LOOK, SETUP, CHOOSE_VIEW, APPS, PRESETS, SETTINGS, LOOK, DIAGNOSTICS, HEARING, BLIND }
+enum class Screen { HOME, WELCOME, CHOOSE_LOOK, SETUP, CHOOSE_VIEW, APPS, PRESETS, HEADPHONES, SETTINGS, LOOK, DIAGNOSTICS, HEARING, BLIND }
 
 private val FIRST_STEPS = listOf(Screen.WELCOME, Screen.CHOOSE_LOOK, Screen.SETUP)
 
 class MainActivity : ComponentActivity() {
+    /** Set by the notification for new headphones, until their page has been opened. */
+    private var headphonesAsked by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) headphonesAsked = intent.action == ACTION_HEADPHONES
         setContent {
             val settings by sonara.settings.flow.collectAsStateWithLifecycle()
-            LookTransition(settings.look) { look -> SonaraTheme(look) { SonaraRoot() } }
+            LookTransition(settings.look) { look -> SonaraTheme(look) { SonaraRoot(headphonesAsked) { headphonesAsked = false } } }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_HEADPHONES) headphonesAsked = true
+    }
+
+    companion object {
+        private const val ACTION_HEADPHONES = "io.github.itsyvintsyspider.sonara.HEADPHONES"
+
+        fun headphones(context: Context): Intent = Intent(context, MainActivity::class.java).setAction(ACTION_HEADPHONES)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SonaraRoot() {
+private fun SonaraRoot(headphonesAsked: Boolean, onHeadphonesOpened: () -> Unit) {
     val context = LocalContext.current
     val store = context.sonara.settings
     val settings by store.flow.collectAsStateWithLifecycle()
     val output by context.sonara.output.current.collectAsStateWithLifecycle()
+    val connected by context.sonara.output.connected.collectAsStateWithLifecycle()
     var permissions by remember { mutableStateOf(context.permissionStatus()) }
     // Screens above Home, oldest first, so Back returns the way you came.
     var stack by rememberSaveable { mutableStateOf(emptyList<Screen>()) }
@@ -72,6 +91,11 @@ private fun SonaraRoot() {
     }
     LaunchedEffect(settings.enabled) {
         if (settings.enabled) SonaraService.start(context)
+    }
+    LaunchedEffect(headphonesAsked) {
+        if (!headphonesAsked) return@LaunchedEffect
+        if (stack.lastOrNull() != Screen.HEADPHONES) open(Screen.HEADPHONES)
+        onHeadphonesOpened()
     }
     BackHandler(enabled = stack.isNotEmpty(), onBack = back)
     BackHandler(enabled = !settings.setupDone && step > 0) { step-- }
@@ -97,7 +121,7 @@ private fun SonaraRoot() {
     ) { (screen, _) ->
         saved.SaveableStateProvider(screen) {
             when (screen) {
-                Screen.HOME -> HomeScreen(settings, output, permissions, store, open)
+                Screen.HOME -> HomeScreen(settings, output, connected, permissions, store, open)
                 Screen.WELCOME -> WelcomeScreen { step = 1 }
                 Screen.CHOOSE_LOOK -> ChooseLookScreen(
                     settings.look, { look -> store.update { it.copy(look = look) } }, onBack = { step = 0 }, onContinue = { step = 2 },
@@ -109,6 +133,7 @@ private fun SonaraRoot() {
                 Screen.CHOOSE_VIEW -> ChooseViewScreen { mode -> store.update { it.copy(uiMode = mode) } }
                 Screen.APPS -> AppsScreen(settings, store::update, back)
                 Screen.PRESETS -> PresetsScreen(settings, store, back)
+                Screen.HEADPHONES -> HeadphonesScreen(settings, connected, store::update, back)
                 Screen.SETTINGS -> SettingsScreen(settings, output, store::update, open, back)
                 Screen.LOOK -> LookScreen(settings.look, { look -> store.update { it.copy(look = look) } }, back)
                 Screen.HEARING -> HearingScreen(settings, output, store, back)

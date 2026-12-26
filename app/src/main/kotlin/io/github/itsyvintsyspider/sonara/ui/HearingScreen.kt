@@ -126,6 +126,9 @@ fun HearingScreen(settings: Settings, output: String?, store: SettingsStore, onB
                     )
                 }
                 if (speaker) Text("Connect earbuds or headphones first. The phone speaker cannot test each ear.")
+                if (output in settings.headphones) {
+                    Text("The test covers your headphones too. Remove their correction before you use the preset it makes, or they are corrected twice.")
+                }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(

@@ -57,12 +57,14 @@ fun BlindTestScreen(settings: Settings, output: String?, store: SettingsStore, o
             }
             SectionCard("First: ${first.name}", SonaraIcons.Presets) { ChoiceRow(sounds, first, { it.name }) { first = it } }
             SectionCard("Second: ${second.name}", SonaraIcons.Presets) { ChoiceRow(sounds, second, { it.name }) { second = it } }
-            val same = first.profile == second.profile
+            // What each would really sound like on these headphones. "No effects" also leaves out their correction.
+            fun heard(preset: Preset) = if (preset === sounds[1]) preset.profile else settings.corrected(output, preset.profile)
+            val same = heard(first) == heard(second)
             when {
                 !active -> Text("Turn effects on and play music in an app Sonara works on.")
                 same -> Text("These two are the same. Pick two different sounds.")
             }
-            Button({ test = BlindTest(first.profile, second.profile) }, enabled = active && !same) { Text("Start") }
+            Button({ test = BlindTest(heard(first), heard(second)) }, enabled = active && !same) { Text("Start") }
         } else {
             BlindRounds(running, first, second, active, settings, output, store) { test = null }
         }

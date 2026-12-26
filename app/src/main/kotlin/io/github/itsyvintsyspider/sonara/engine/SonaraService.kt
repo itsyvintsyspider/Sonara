@@ -26,8 +26,10 @@ import io.github.itsyvintsyspider.sonara.core.SessionTracker
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.StatusSummary
 import io.github.itsyvintsyspider.sonara.core.planTargets
+import io.github.itsyvintsyspider.sonara.core.quietFilters
 import io.github.itsyvintsyspider.sonara.core.statusSummary
 import io.github.itsyvintsyspider.sonara.core.toParams
+import io.github.itsyvintsyspider.sonara.core.withLayer
 import io.github.itsyvintsyspider.sonara.setup.hasDump
 import io.github.itsyvintsyspider.sonara.sonara
 import io.github.itsyvintsyspider.sonara.ui.MainActivity
@@ -84,6 +86,10 @@ class SonaraService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Effects status", NotificationManager.IMPORTANCE_LOW),
         )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            // Silent, because the sound would play into the headphones just connected.
+            NotificationChannel(OUTPUT_CHANNEL, "New headphones", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) },
+        )
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(summary(sonara.settings.flow.value, emptyList())),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
@@ -100,15 +106,23 @@ class SonaraService : Service() {
         getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(playbackCallback, null)
 
         val settings = sonara.settings.flow
+        val quiet = combine(settings, sonara.output.attenuationDb) { s, db ->
+            if (s.quietListening) quietFilters(db) else emptyList()
+        }.distinctUntilChanged()
         // playbackTick re-applies on playback changes, which recovers effects lost to an audio server restart.
         scope.launch {
             combine(
-                settings, tracker, sonara.output.current, playbackTick, sonara.engine.controlChanges,
-            ) { s, t, output, _, _ -> Triple(s, t, output) }.collectLatest { (s, t, output) ->
+                settings, tracker, combine(sonara.output.current, quiet, ::Pair), playbackTick, sonara.engine.controlChanges,
+            ) { s, t, listening, _, _ -> Triple(s, t, listening) }.collectLatest { (s, t, listening) ->
+                val (output, quietLayer) = listening
                 val targets = planTargets(s.enabled && !s.bypassed && !s.paused, s.mode, s.selectedApps, t.known)
                 val wanted = targets.associateWith {
                     // Kept attached while comparing, because attaching again could briefly interrupt the sound.
-                    if (s.comparing) EffectParams.NEUTRAL else (s.trial ?: s.profileFor(output, it.packageName)).toParams(s.muffleTest)
+                    if (s.comparing) {
+                        EffectParams.NEUTRAL
+                    } else {
+                        (s.trial ?: s.profileFor(output, it.packageName).withLayer(quietLayer)).toParams(s.muffleTest)
+                    }
                 }
                 sonara.engine.apply(wanted)
                 // After an update or crash, Android refuses new effects until it has cleared the old process's one.
@@ -128,6 +142,7 @@ class SonaraService : Service() {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(it))
             }
         }
+        scope.launch { sonara.output.connected.collectLatest(::offerSetup) }
         scope.launch {
             settings.distinctUntilChangedBy { it.mode to it.selectedApps }.collect { dumpRequests.trySend(Unit) }
         }
@@ -182,6 +197,29 @@ class SonaraService : Service() {
         this, 0, Intent(this, SonaraService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Asks once per device whether to set up a sound for it. */
+    private suspend fun offerSetup(name: String?) {
+        val notifications = getSystemService(NotificationManager::class.java)
+        notifications.cancel(OUTPUT_NOTIFICATION_ID)
+        val settings = sonara.settings.flow.value
+        if (name == null || name in settings.knownOutputs || name in settings.headphones) return
+        // Devices can appear for a moment while Android settles on one.
+        delay(OFFER_WAIT_MS)
+        sonara.settings.update { it.copy(knownOutputs = it.knownOutputs + name) }
+        val setUp = PendingIntent.getActivity(this, 0, MainActivity.headphones(this), PendingIntent.FLAG_IMMUTABLE)
+        notifications.notify(
+            OUTPUT_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, OUTPUT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_sonara)
+                .setContentTitle("Set up $name?")
+                .setContentText("Correct their sound, or give them their own preset.")
+                .setContentIntent(setUp)
+                .addAction(0, "Set up", setUp)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun notification(summary: StatusSummary): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -208,6 +246,9 @@ class SonaraService : Service() {
     companion object {
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
+        private const val OUTPUT_CHANNEL = "outputs"
+        private const val OUTPUT_NOTIFICATION_ID = 2
+        private const val OFFER_WAIT_MS = 2000L
         private const val ACTION_TOGGLE_BYPASS = "io.github.itsyvintsyspider.sonara.TOGGLE_BYPASS"
         private const val ACTION_NEXT_PRESET = "io.github.itsyvintsyspider.sonara.NEXT_PRESET"
         private const val ACTION_TURN_OFF = "io.github.itsyvintsyspider.sonara.TURN_OFF"

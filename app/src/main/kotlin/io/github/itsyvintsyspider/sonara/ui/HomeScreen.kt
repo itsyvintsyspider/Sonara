@@ -81,6 +81,7 @@ fun HomeCard(
 fun HomeScreen(
     settings: Settings,
     output: String?,
+    connected: String?,
     permissions: PermissionStatus,
     store: SettingsStore,
     open: (Screen) -> Unit,
@@ -107,11 +108,12 @@ fun HomeScreen(
         MasterCard(settings, store::update, open)
         CompositionLocalProvider(LocalCardFolds provides CardFolds(settings, store)) {
             // Always the second card, in both views.
-            ResponseCard(settings, tuning, store, selectedFilter) { selectedFilter = it }
+            ResponseCard(settings, output, tuning, store, selectedFilter) { selectedFilter = it }
             if (settings.perOutput && output != null) {
                 Text("Changing the sound for: $output", style = MaterialTheme.typography.labelLarge)
             }
             PresetCard(settings, tuning, store, open)
+            connected?.let { HeadphonesCard(settings, it, open) }
             if (settings.uiMode == UiMode.ADVANCED) {
                 AdvancedContent(tuning, store, selectedFilter) { selectedFilter = it }
             } else {
@@ -164,7 +166,7 @@ private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> U
 }
 
 @Composable
-private fun ResponseCard(settings: Settings, tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
+private fun ResponseCard(settings: Settings, output: String?, tuning: Tuning, store: SettingsStore, selected: Int, onSelect: (Int) -> Unit) {
     val advanced = settings.uiMode == UiMode.ADVANCED
     val profile = tuning.profile
     HomeCard("Response", SonaraIcons.Curve, pinned = { if (advanced) BoostWarning(tuning) }) {
@@ -177,6 +179,9 @@ private fun ResponseCard(settings: Settings, tuning: Tuning, store: SettingsStor
             if (profile.compressor.enabled) {
                 Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
             }
+        }
+        settings.headphones[output]?.let {
+            Text("The correction for ${it.name} is added to this.", style = MaterialTheme.typography.bodySmall)
         }
         CompareButton(settings.enabled && !settings.bypassed, store)
     }
