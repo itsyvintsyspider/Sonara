@@ -62,11 +62,15 @@ Android's built-in effect can change how loud each frequency is, and control lou
 
 ## Install
 
-There is no ready-made download yet, so build it first (see below). Then turn on USB debugging on the phone, connect it, and run:
+Download the APK from [Releases](https://github.com/itsyvintsyspider/Sonara/releases) and open it on your phone. Android asks you to allow installs from your browser or file manager the first time.
+
+Releases are signed with this certificate (SHA-256):
 
 ```
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+ae0ac0ebb53d65ee98d259fd3d0ef907528d1675df45cbe816aba3efb3119da5
 ```
+
+If you built Sonara yourself, save a backup in Settings and uninstall it first. Android does not install a release over a build signed with a different key.
 
 ## Set up
 
@@ -110,6 +114,8 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ./gradlew test
 ./gradlew assembleDebug
 ```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. With USB debugging on and the phone connected, install it with `adb install -r` and that path.
 
 The sound maths and `dumpsys audio` parsing are in `core`, which has no Android code and is covered by unit tests. The app is in `app`.
 
