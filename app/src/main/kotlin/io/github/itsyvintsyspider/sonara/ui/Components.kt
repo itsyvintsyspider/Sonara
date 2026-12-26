@@ -38,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
@@ -338,7 +341,13 @@ fun <T> ChoiceRow(options: List<T>, selected: T?, label: (T) -> String, onSelect
 fun formatted(value: Float, decimals: Int): String =
     String.format(LocalConfiguration.current.locales[0], "%.${decimals}f", value)
 
-/** Slider whose value can also be typed: tap the number. [logarithmic] suits frequencies and times. */
+private const val MIDDLE_PULL = 0.04f
+
+/**
+ * Slider whose value can also be typed: tap the number. [logarithmic] suits frequencies and times, [centred] values that
+ * go equally far up and down from zero.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ValueSlider(
     label: String,
@@ -348,10 +357,11 @@ fun ValueSlider(
     decimals: Int = 1,
     logarithmic: Boolean = false,
     icon: ImageVector? = null,
+    centred: Boolean = false,
     onChange: (Float) -> Unit,
 ) {
     var typing by remember { mutableStateOf(false) }
-    val text = "${formatted(value, decimals)}$unit"
+    val text = "${if (centred && value > 0) "+" else ""}${formatted(value, decimals)}$unit"
     fun rounded(v: Float): Float {
         val scale = 10.0.pow(decimals)
         return (round(v * scale) / scale).toFloat().coerceIn(range)
@@ -364,10 +374,18 @@ fun ValueSlider(
                 Text(text)
             }
         }
+        val position = if (logarithmic) ln(value / range.start) / span else value
+        val state = remember(range, logarithmic) { SliderState(position, trackRange = if (logarithmic) 0f..1f else range) }
+        state.value = position
         Slider(
-            value = if (logarithmic) ln(value / range.start) / span else value,
-            onValueChange = { onChange(rounded(if (logarithmic) range.start * exp(it * span) else it)) },
-            valueRange = if (logarithmic) 0f..1f else range,
+            state,
+            onValueChange = {
+                // The middle is hard to hit with a finger, so it pulls a little.
+                val moved = if (centred && abs(it) < range.endInclusive * MIDDLE_PULL) 0f else it
+                state.value = moved
+                onChange(rounded(if (logarithmic) range.start * exp(moved * span) else moved))
+            },
+            track = { if (centred) SliderDefaults.CenteredTrack(it) else SliderDefaults.Track(it) },
             modifier = Modifier.semantics {
                 contentDescription = label
                 stateDescription = text

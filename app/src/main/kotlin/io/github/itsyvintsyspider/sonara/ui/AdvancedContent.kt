@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import io.github.itsyvintsyspider.sonara.SettingsStore
 import io.github.itsyvintsyspider.sonara.core.AudioProfile
+import io.github.itsyvintsyspider.sonara.core.Band
 import io.github.itsyvintsyspider.sonara.core.Compressor
 import io.github.itsyvintsyspider.sonara.core.EqFilter
 import io.github.itsyvintsyspider.sonara.core.FilterType
@@ -51,7 +52,10 @@ fun AdvancedContent(tuning: Tuning, store: SettingsStore, selected: Int, onSelec
                 Section.PARAMETRIC ->
                     Parametric(profile, selected.coerceIn(0, maxOf(profile.filters.lastIndex, 0)), onSelect, edit)
                 Section.GRAPHIC -> Graphic(profile, edit)
-                Section.LEVELS -> Levels(profile, edit)
+                Section.LEVELS -> {
+                    Levels(profile, edit)
+                    SpaceCard(tuning, store)
+                }
                 Section.DYNAMICS -> Dynamics(profile, edit)
                 Section.IMPORT -> ImportSection(profile, store, edit)
             }
@@ -138,19 +142,9 @@ private fun Dynamics(profile: AudioProfile, edit: Edit) {
         SwitchRow("Compressor", "Evens out loud and quiet parts", compressor.enabled) {
             setCompressor("on", compressor.copy(enabled = it))
         }
-        ValueSlider("Threshold", compressor.thresholdDb, Compressor.THRESHOLD_DB, " dB") {
-            setCompressor("threshold", compressor.copy(thresholdDb = it))
-        }
-        ValueSlider("Ratio", compressor.ratio, Compressor.RATIO, ":1") { setCompressor("ratio", compressor.copy(ratio = it)) }
-        ValueSlider("Knee", compressor.kneeDb, Compressor.KNEE_DB, " dB") { setCompressor("knee", compressor.copy(kneeDb = it)) }
-        ValueSlider("Attack", compressor.attackMs, Compressor.ATTACK_MS, " ms", logarithmic = true) {
-            setCompressor("attack", compressor.copy(attackMs = it))
-        }
-        ValueSlider("Release", compressor.releaseMs, Compressor.RELEASE_MS, " ms", decimals = 0, logarithmic = true) {
-            setCompressor("release", compressor.copy(releaseMs = it))
-        }
-        ValueSlider("Gain", compressor.gainDb, Compressor.GAIN_DB, " dB") { setCompressor("gain", compressor.copy(gainDb = it)) }
+        CompressorSliders(compressor, setCompressor)
     }
+    MultibandCard(profile, edit)
 
     val limiter = profile.limiter
     val setLimiter: (String, Limiter) -> Unit = { what, new -> edit("limiter $what") { it.copy(limiter = new) } }
@@ -181,4 +175,42 @@ private fun Dynamics(profile: AudioProfile, edit: Edit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+/** The same controls as the full range compressor, for one part of the sound at a time. */
+@Composable
+private fun MultibandCard(profile: AudioProfile, edit: Edit) = HomeCard("Multiband compressor", SonaraIcons.Multiband) {
+    var band by rememberSaveable { mutableStateOf(Band.BASS) }
+    val compressor = profile.bands[band.ordinal]
+    val set: (String, Compressor) -> Unit = { what, new ->
+        edit("${band.label} $what") { p -> p.copy(bands = p.bands.mapIndexed { i, old -> if (i == band.ordinal) new else old }) }
+    }
+    ChoiceRow(Band.entries, band, { if (profile.bands[it.ordinal].enabled) "${it.label}: on" else it.label }) { band = it }
+    val from = if (band.ordinal == 0) 20 else Band.entries[band.ordinal - 1].upToHz.toInt()
+    SwitchRow("Compress ${band.label.lowercase()}", "$from to ${minOf(band.upToHz.toInt(), 20000)} Hz", compressor.enabled) {
+        set("on", compressor.copy(enabled = it))
+    }
+    CompressorSliders(compressor, set)
+    if (profile.compressor.enabled && profile.bands.any { it.enabled }) {
+        Text(
+            "Android has one compressor per band, so the full range one above is worked into each band and may sound a little different.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun CompressorSliders(compressor: Compressor, set: (String, Compressor) -> Unit) {
+    ValueSlider("Threshold", compressor.thresholdDb, Compressor.THRESHOLD_DB, " dB") {
+        set("threshold", compressor.copy(thresholdDb = it))
+    }
+    ValueSlider("Ratio", compressor.ratio, Compressor.RATIO, ":1") { set("ratio", compressor.copy(ratio = it)) }
+    ValueSlider("Knee", compressor.kneeDb, Compressor.KNEE_DB, " dB") { set("knee", compressor.copy(kneeDb = it)) }
+    ValueSlider("Attack", compressor.attackMs, Compressor.ATTACK_MS, " ms", logarithmic = true) {
+        set("attack", compressor.copy(attackMs = it))
+    }
+    ValueSlider("Release", compressor.releaseMs, Compressor.RELEASE_MS, " ms", decimals = 0, logarithmic = true) {
+        set("release", compressor.copy(releaseMs = it))
+    }
+    ValueSlider("Gain", compressor.gainDb, Compressor.GAIN_DB, " dB") { set("gain", compressor.copy(gainDb = it)) }
 }

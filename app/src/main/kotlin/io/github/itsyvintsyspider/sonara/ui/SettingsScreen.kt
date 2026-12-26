@@ -33,7 +33,7 @@ fun ChooseViewScreen(onChoose: (UiMode) -> Unit) {
             Button({ onChoose(UiMode.SIMPLE) }, Modifier.fillMaxWidth()) { Text("Use Simple") }
         }
         SectionCard("Advanced") {
-            Text("Parametric and graphic EQ with a draggable curve, compressor, limiter and exact values.")
+            Text("Parametric and graphic EQ with a draggable curve, compressor, multiband compressor, limiter and exact values.")
             Button({ onChoose(UiMode.ADVANCED) }, Modifier.fillMaxWidth()) { Text("Use Advanced") }
         }
         Text("You can switch at any time in Settings. Your sound stays the same.")

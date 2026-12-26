@@ -47,9 +47,14 @@ import io.github.itsyvintsyspider.sonara.core.Mode
 import io.github.itsyvintsyspider.sonara.core.Preset
 import io.github.itsyvintsyspider.sonara.core.Settings
 import io.github.itsyvintsyspider.sonara.core.Sliders
+import io.github.itsyvintsyspider.sonara.core.Tone
 import io.github.itsyvintsyspider.sonara.core.Tuning
 import io.github.itsyvintsyspider.sonara.core.UiMode
 import io.github.itsyvintsyspider.sonara.core.boostDb
+import io.github.itsyvintsyspider.sonara.core.levelDb
+import io.github.itsyvintsyspider.sonara.core.loudnessDb
+import io.github.itsyvintsyspider.sonara.core.slidersAt
+import io.github.itsyvintsyspider.sonara.core.slidersAtLoudness
 import io.github.itsyvintsyspider.sonara.setup.PermissionStatus
 import io.github.itsyvintsyspider.sonara.sonara
 
@@ -105,7 +110,7 @@ fun HomeScreen(
                 }
             }
         }
-        MasterCard(settings, store::update, open)
+        MasterCard(settings, tuning, store, open)
         CompositionLocalProvider(LocalCardFolds provides CardFolds(settings, store)) {
             // Always the second card, in both views.
             ResponseCard(settings, output, tuning, store, selectedFilter) { selectedFilter = it }
@@ -118,6 +123,7 @@ fun HomeScreen(
                 AdvancedContent(tuning, store, selectedFilter) { selectedFilter = it }
             } else {
                 SimpleContent(tuning, store)
+                SpaceCard(tuning, store)
             }
         }
     }
@@ -128,7 +134,8 @@ private val OFF_RED = Color(0xFFE5383B)
 private val BYPASS_AMBER = Color(0xFFF2A20C)
 
 @Composable
-private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> Unit, open: (Screen) -> Unit) {
+private fun MasterCard(settings: Settings, tuning: Tuning, store: SettingsStore, open: (Screen) -> Unit) {
+    val update = store::update
     val statuses by LocalContext.current.sonara.engine.statuses.collectAsStateWithLifecycle()
     val (status, light) = when {
         !settings.enabled -> "Off" to OFF_RED
@@ -162,6 +169,15 @@ private fun MasterCard(settings: Settings, update: ((Settings) -> Settings) -> U
                 }
             }
         }
+        // Advanced has the same control as its preamp.
+        if (settings.uiMode != UiMode.ADVANCED) {
+            Column {
+                ValueSlider("Gain", tuning.gainDb, Sliders.GAIN_DB, " dB", centred = true) { db ->
+                    store.tune("gain") { it.withGain(db) }
+                }
+                if (tuning.gainDb > 0) BoostWarning(tuning)
+            }
+        }
     }
 }
 
@@ -176,7 +192,7 @@ private fun ResponseCard(settings: Settings, output: String?, tuning: Tuning, st
             }
         } else {
             BandCurve(profile)
-            if (profile.compressor.enabled) {
+            if (profile.compressor.enabled || profile.bands.any { it.enabled }) {
                 Text("Also evens out loud and quiet parts, which the curve does not show.", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -227,7 +243,7 @@ private fun SoundActions(settings: Settings, tuning: Tuning, store: SettingsStor
     IconButton({ saving = true }) { Icon(SonaraIcons.Save, "Save preset") }
     if (saving) {
         SavePresetDialog(settings, { saving = false }) { name ->
-            val preset = Preset(name, tuning.profile)
+            val preset = Preset(name, tuning)
             store.update { it.savePreset(preset) }
             store.choose(preset)
             saving = false
@@ -257,37 +273,68 @@ private fun SimpleContent(tuning: Tuning, store: SettingsStore) {
     val sliders = tuning.sliders
 
     @Composable
+    fun amount(label: String, control: String, percent: Float, detail: String, change: Sliders.(Float) -> Sliders) {
+        ValueSlider(label, percent, 0f..100f, "%", decimals = 0) { v ->
+            guard { store.tune(control) { it.copy(sliders = it.sliders.change(v), custom = null) } }
+        }
+        Text(detail, style = MaterialTheme.typography.bodySmall)
+    }
+
+    /** [levelDb] includes what the preset does, so the sliders move when another one is chosen. */
+    @Composable
     fun <M : SliderMode> card(
         title: String,
         icon: ImageVector,
-        percent: Float,
+        levelDb: Float,
         mode: M,
         modes: List<M>,
+        below: String,
+        setLevel: Tuning.(Float) -> Sliders,
+        setMode: Tuning.(M) -> Sliders,
         pinned: @Composable () -> Unit = {},
-        change: Sliders.(Float, M) -> Sliders,
+        extra: @Composable () -> Unit = {},
     ) = HomeCard(title, icon, pinned = pinned) {
-        fun set(control: String, newPercent: Float, newMode: M) = guard {
-            store.tune(control) { it.copy(sliders = it.sliders.change(newPercent, newMode), custom = null) }
+        fun set(control: String, change: Tuning.() -> Sliders) = guard {
+            store.tune(control) { it.copy(sliders = it.change(), custom = null) }
         }
-        ValueSlider("Boost", percent * mode.maxDb / 100, 0f..mode.maxDb, " dB") { set(title, it * 100 / mode.maxDb, mode) }
-        ChoiceRow(modes, mode, { it.label }) { set("$title mode", percent, it) }
-        Text(mode.detail, style = MaterialTheme.typography.bodySmall)
+        ValueSlider("Level", levelDb, -mode.maxDb..mode.maxDb, " dB", centred = true) { db -> set(title) { setLevel(db) } }
+        ChoiceRow(modes, mode, { it.label }) { chosen -> set("$title mode") { setMode(chosen) } }
+        Text(if (levelDb < 0) below else mode.detail, style = MaterialTheme.typography.bodySmall)
+        extra()
     }
 
     if (tuning.custom != null) {
-        Text("You have a custom sound from Advanced. Changing these asks first, then goes back to ${tuning.presetName} with these boosts.")
-    }
-    card("Bass", SonaraIcons.Bass, sliders.bass, sliders.bassMode, BassMode.entries) { v, m -> copy(bass = v, bassMode = m) }
-    card("Clarity", SonaraIcons.Clarity, sliders.clarity, sliders.clarityMode, ClarityMode.entries) { v, m ->
-        copy(clarity = v, clarityMode = m)
-    }
-    card("Vocals", SonaraIcons.Vocals, sliders.vocals, sliders.vocalsMode, VocalsMode.entries) { v, m ->
-        copy(vocals = v, vocalsMode = m)
+        Text("You have a custom sound from Advanced. Changing these asks first, then goes back to ${tuning.presetName} with these settings.")
     }
     card(
-        "Loudness", SonaraIcons.Loudness, sliders.loudness, sliders.loudnessMode, LoudnessMode.entries,
+        "Bass", SonaraIcons.Bass, tuning.levelDb(Tone.BASS), sliders.bassMode, BassMode.entries, "Less bass",
+        { slidersAt(Tone.BASS, it) }, { this.sliders.copy(bassMode = it) },
+        extra = {
+            amount(
+                "Dynamic bass", "Dynamic bass", sliders.dynamicBass,
+                "Adds bass when there is little of it, and holds it back before it booms",
+            ) { copy(dynamicBass = it) }
+        },
+    )
+    card(
+        "Clarity", SonaraIcons.Clarity, tuning.levelDb(Tone.CLARITY), sliders.clarityMode, ClarityMode.entries, "Softer and darker",
+        { slidersAt(Tone.CLARITY, it) }, { this.sliders.copy(clarityMode = it) },
+    )
+    card(
+        "Vocals", SonaraIcons.Vocals, tuning.levelDb(Tone.VOCALS), sliders.vocalsMode, VocalsMode.entries, "Moves voices back",
+        { slidersAt(Tone.VOCALS, it) }, { this.sliders.copy(vocalsMode = it) },
+    )
+    card(
+        "Loudness", SonaraIcons.Loudness, tuning.loudnessDb, sliders.loudnessMode, LoudnessMode.entries,
+        "Only turns the sound down, the same in every mode",
+        { slidersAtLoudness(it) }, { slidersAtLoudness(it) },
         pinned = { BoostWarning(tuning) },
-    ) { v, m -> copy(loudness = v, loudnessMode = m) }
+    )
+    HomeCard("De-esser", SonaraIcons.DeEsser) {
+        amount("Amount", "De-esser", sliders.deEsser, "Softens sharp \"s\" sounds and cymbals, only when they stand out") {
+            copy(deEsser = it)
+        }
+    }
 }
 
 @Composable
