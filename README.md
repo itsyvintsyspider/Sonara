@@ -27,7 +27,10 @@ Sonara uses `DynamicsProcessing`, an audio effect built into Android. It shapes 
 - **Simple view:** presets, an overall gain slider, and Bass, Clarity, Vocals and Loudness controls in dB, up or down from the middle, each with several modes, plus Dynamic bass and a De-esser
 - **Advanced view:** parametric EQ (32 filters, per ear if you like), 10-band graphic EQ, preamp with auto headroom, balance, compressor, multiband compressor and limiter
 - **Presets:** save, star, rename, reorder and share your own. Switch from Quick Settings or the notification without opening the app
-- **Headphone correction:** search over 6,000 models from AutoEq, offline. The correction stays on underneath every preset, and only on those headphones
+- **Widgets:** a small and a wide one for the home screen. They follow the look you chose, and each wide one can have its own three presets
+- **Shortcuts:** hold the app icon to turn effects or quiet listening on or off, or to open Headphones or the blind A/B
+- **Preset schedule:** one preset between two times each day, then back to your usual sound
+- **Headphone correction:** search over 6,000 models from AutoEq, offline. The correction stays on underneath every preset, and only on those headphones. Turn its strength down to keep some of their own character
 - **New headphones:** Sonara offers to set them up the first time they connect
 - **Quiet listening:** adds a little bass and treble back as you turn the volume down
 - **Reverb and widening:** Room, Hall or Plate reverb, and a wider sound on headphones. Only in Non-Legacy mode
